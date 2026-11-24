@@ -14,7 +14,7 @@
     {
       "binding": "DB",
       "database_name": "toolsmith-console",
-      "database_id": "7b19aaf4-6adc-47c8-b1c6-95f98dc873e0",
+      "database_id": "304ab961-0fab-42c4-9f49-bbe94f4b9014",
       "migrations_dir": "migrations",
     },
   ],
