@@ -1,3 +1,4 @@
+import { RUNTIME_REQUEST_TIMEOUT_MS } from "../server/runtime-timeout.js";
 interface D1StatementLike {
   bind(...values: unknown[]): D1StatementLike;
   first<T = unknown>(): Promise<T | null>;
@@ -343,7 +344,7 @@ async function proxy(
     };
     if (req.method !== "GET" && req.method !== "HEAD")
       init.body = await req.arrayBuffer();
-    if (path !== "/api/events" && path !== "/api/tunnels/events") init.signal = AbortSignal.timeout(15000);
+    if (path !== "/api/events" && path !== "/api/tunnels/events") init.signal = AbortSignal.timeout(RUNTIME_REQUEST_TIMEOUT_MS);
     const upstream = await fetch(target, init);
     if (upstream.status >= 300 && upstream.status < 400) {
       return fail(

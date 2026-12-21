@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { RUNTIME_REQUEST_TIMEOUT_MS } from "./runtime-timeout.js";
 
 function initializeDatabase(): Database {
   const dbPath = resolve("./data/toolsmith-console.sqlite");
@@ -228,7 +229,7 @@ async function proxyRuntime(req: Request, instanceId: string, path: string, inco
     if (row.credential) headers.set("authorization", "Bearer " + row.credential);
     const init: RequestInit = { method: req.method, headers, redirect: "error" };
     if (req.method !== "GET" && req.method !== "HEAD") init.body = await req.arrayBuffer();
-    if (path !== "/api/events" && path !== "/api/tunnels/events") init.signal = AbortSignal.timeout(15000);
+    if (path !== "/api/events" && path !== "/api/tunnels/events") init.signal = AbortSignal.timeout(RUNTIME_REQUEST_TIMEOUT_MS);
     const upstream = await fetch(target, init);
     const responseHeaders = new Headers();
     for (const key of ["content-type", "cache-control", "content-disposition", "etag", "last-modified", "accept-ranges", "content-range"]) {
