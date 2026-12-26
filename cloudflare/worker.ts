@@ -1,4 +1,5 @@
 import { RUNTIME_REQUEST_TIMEOUT_MS } from "../server/runtime-timeout.js";
+import { projectsRouteAllowed } from "../server/projects-routes.js";
 import { isRemoteDesktopView, remoteDesktopRouteAllowed, remoteRedirectAllowed, remoteViewBase, REMOTE_REQUEST_HEADERS, REMOTE_RESPONSE_HEADERS } from "../server/remote-desktop.js";
 interface D1StatementLike {
   bind(...values: unknown[]): D1StatementLike;
@@ -280,6 +281,7 @@ const exact: Record<string, string[]> = {
 function allowed(path: string, method: string) {
   if (exact[path]?.includes(method)) return true;
   if (remoteDesktopRouteAllowed(path, method)) return true;
+  if (projectsRouteAllowed(path, method)) return true;
   if (/^\/api\/terminals\/[^/]+$/.test(path)) return method === "DELETE";
   if (/^\/api\/processes\/[^/]+$/.test(path)) return method === "DELETE";
   if (/^\/api\/tunnels\/[^/]+$/.test(path)) return method === "GET";

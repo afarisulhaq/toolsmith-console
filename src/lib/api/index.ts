@@ -2,6 +2,16 @@ import type {
   BrowserCredential,
   BrowserCredentialInput,
   RemoteDesktopStatus,
+  Project,
+  ProjectDetail,
+  ProjectNote,
+  ProjectTodo,
+  ProjectTodoStatus,
+  Skill,
+  SkillDetail,
+  DiscoveredSkill,
+  ProjectSkill,
+  SkillFileContent,
   Approval,
   EditorSession,
   FavoriteEntry,
@@ -251,4 +261,35 @@ export const remoteDesktopApi = {
   stop: async () => (await request<{ remoteDesktop: RemoteDesktopStatus }>('/api/remote-desktop/stop', { method: 'POST' })).remoteDesktop,
   /** The proxied TailRemote viewer on the console's own origin. */
   viewUrl: () => runtimeUrl('/api/remote-desktop/view/'),
+};
+
+const jsonInit = (method: string, data: unknown): RequestInit => ({ method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+
+export const projectsApi = {
+  list: async () => (await request<{ projects: Project[] }>('/api/projects')).projects,
+  create: async (root: string, name?: string) => (await request<{ project: Project }>('/api/projects', jsonInit('POST', { root, ...(name ? { name } : {}) }))).project,
+  get: (id: string) => request<ProjectDetail>('/api/projects/' + enc(id)),
+  update: async (id: string, patch: { name?: string; summary?: string }) => (await request<{ project: Project }>('/api/projects/' + enc(id), jsonInit('PATCH', patch))).project,
+  remove: (id: string) => request<void>('/api/projects/' + enc(id), { method: 'DELETE' }),
+  saveToAgentsMd: (id: string) => request<{ file: string; created: boolean }>('/api/projects/' + enc(id) + '/agents-md', { method: 'POST' }),
+  addNote: async (id: string, note: { summary: string; next?: string[]; done?: string[] }) => (await request<{ note: ProjectNote }>('/api/projects/' + enc(id) + '/notes', jsonInit('POST', note))).note,
+  updateNote: async (id: string, noteId: string, patch: { summary?: string; pinned?: boolean }) => (await request<{ note: ProjectNote }>('/api/projects/' + enc(id) + '/notes/' + enc(noteId), jsonInit('PATCH', patch))).note,
+  removeNote: (id: string, noteId: string) => request<void>('/api/projects/' + enc(id) + '/notes/' + enc(noteId), { method: 'DELETE' }),
+  addTodo: async (id: string, title: string) => (await request<{ todo: ProjectTodo }>('/api/projects/' + enc(id) + '/todos', jsonInit('POST', { title }))).todo,
+  updateTodo: async (id: string, todoId: string, patch: { title?: string; status?: ProjectTodoStatus }) => (await request<{ todo: ProjectTodo }>('/api/projects/' + enc(id) + '/todos/' + enc(todoId), jsonInit('PATCH', patch))).todo,
+  removeTodo: (id: string, todoId: string) => request<void>('/api/projects/' + enc(id) + '/todos/' + enc(todoId), { method: 'DELETE' }),
+};
+
+export const skillsApi = {
+  list: async () => (await request<{ skills: Skill[]; root: string }>('/api/skills')),
+  get: async (name: string) => (await request<{ skill: SkillDetail }>('/api/skills/' + enc(name))).skill,
+  create: async (input: { name: string; description: string; body: string }) => (await request<{ skill: Skill }>('/api/skills', jsonInit('POST', input))).skill,
+  update: async (name: string, patch: { content?: string; enabledByDefault?: boolean }) => (await request<{ skill: SkillDetail }>('/api/skills/' + enc(name), jsonInit('PATCH', patch))).skill,
+  remove: (name: string) => request<void>('/api/skills/' + enc(name), { method: 'DELETE' }),
+  file: async (name: string, path: string) => (await request<{ file: SkillFileContent }>('/api/skills/' + enc(name) + '/file?path=' + enc(path))).file,
+  discover: async (roots: string[] = []) => (await request<{ skills: DiscoveredSkill[] }>('/api/skills/discover' + (roots.length ? '?' + roots.map((r) => 'root=' + enc(r)).join('&') : ''))).skills,
+  importFolders: async (paths: string[], overwrite = false) => (await request<{ results: { path: string; ok: boolean; skill?: string; error?: string }[] }>('/api/skills/import', jsonInit('POST', { paths, overwrite }))).results,
+  upload: async (filename: string, data: string, overwrite = false) => (await request<{ skill: Skill }>('/api/skills/upload', jsonInit('POST', { filename, data, overwrite }))).skill,
+  forProject: async (projectId: string) => (await request<{ skills: ProjectSkill[] }>('/api/projects/' + enc(projectId) + '/skills')).skills,
+  setForProject: async (projectId: string, name: string, enabled: boolean | null) => (await request<{ skill: ProjectSkill }>('/api/projects/' + enc(projectId) + '/skills/' + enc(name), jsonInit('PUT', { enabled }))).skill,
 };

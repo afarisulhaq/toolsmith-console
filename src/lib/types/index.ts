@@ -292,3 +292,74 @@ export interface RemoteDesktopStatus {
   encoder: string;
   error?: string;
 }
+
+export interface Project {
+  id: string;
+  name: string;
+  root: string;
+  summary: string;
+  summaryUpdatedBy: string | null;
+  summaryUpdatedAt: string | null;
+  lastAgent: string | null;
+  lastActiveAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  openTodos: number;
+  notes: number;
+}
+export interface ProjectNote {
+  id: string;
+  kind: 'handoff' | 'auto';
+  agent: string;
+  summary: string;
+  done: string[];
+  next: string[];
+  files: string[];
+  pinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+export type ProjectTodoStatus = 'pending' | 'in_progress' | 'completed';
+export interface ProjectTodo {
+  id: string;
+  projectId: string;
+  title: string;
+  status: ProjectTodoStatus;
+  position: number;
+  updatedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface ProjectActivity {
+  id: string;
+  projectId: string;
+  sessionId: string | null;
+  agent: string;
+  action: string;
+  detail: string;
+  path: string | null;
+  createdAt: string;
+}
+export interface ProjectRepoDoc { file: string; content: string; truncated: boolean }
+export interface ProjectDetail {
+  project: Project;
+  repoDocs: ProjectRepoDoc[];
+  notes: ProjectNote[];
+  todos: ProjectTodo[];
+  activity: ProjectActivity[];
+}
+
+export interface Skill {
+  name: string;
+  description: string;
+  source: string;
+  hasScripts: boolean;
+  enabledByDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface SkillFile { path: string; size: number; script: boolean }
+export interface SkillDetail extends Skill { path: string; content: string; files: SkillFile[] }
+export interface DiscoveredSkill { path: string; name: string; description: string; origin: string; imported: boolean; error?: string }
+export interface ProjectSkill { name: string; description: string; hasScripts: boolean; enabled: boolean; override: boolean | null; enabledByDefault: boolean }
+export interface SkillFileContent { path: string; size: number; text?: string; binary?: boolean; truncated?: boolean }

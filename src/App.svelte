@@ -26,6 +26,8 @@
   import Approvals from './pages/Approvals.svelte';
   import Credentials from './pages/Credentials.svelte';
   import RemoteDesktop from './pages/RemoteDesktop.svelte';
+  import Projects from './pages/Projects.svelte';
+  import Skills from './pages/Skills.svelte';
   import GlobalApprovalNotifications from './features/approvals/GlobalApprovalNotifications.svelte';
   import ToastViewport from '$lib/components/ui/ToastViewport.svelte';
   import WorkspaceOverlays from './features/workspace/WorkspaceOverlays.svelte';
@@ -160,8 +162,8 @@
 {/snippet}
 
 <AppShell
-    fill={router.current === 'terminal' || router.current === 'workspace-files' || router.current === 'workspace-editor'}
-    compactFill={router.current === 'terminal'}
+    fill={router.current === 'terminal' || router.current === 'workspace-files' || router.current === 'workspace-editor' || router.current === 'skills' || router.current === 'projects'}
+    compactFill={router.current === 'terminal' || router.current === 'skills' || router.current === 'projects'}
     {sidebar}
     {header}
   >
@@ -175,6 +177,10 @@
       <Approvals />
     {:else if router.current === 'credentials'}
       <Credentials />
+    {:else if router.current === 'projects'}
+      <Projects />
+    {:else if router.current === 'skills'}
+      <Skills />
     {:else if router.current === 'remote-desktop'}
       <RemoteDesktop />
   {:else if router.current === 'terminal'}

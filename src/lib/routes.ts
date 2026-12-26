@@ -2,6 +2,7 @@ import {
   Activity,
   Code2,
   Folder,
+  FolderGit2,
   KeyRound,
   LayoutDashboard,
   MonitorSmartphone,
@@ -9,6 +10,7 @@ import {
   Plug,
   ScrollText,
   ShieldCheck,
+  Sparkles,
   Star,
   Terminal as TerminalIcon,
   Wrench,
@@ -16,7 +18,7 @@ import {
 } from '@lucide/svelte';
 
 export type RouteId =
-  | 'overview' | 'tools' | 'upstream' | 'approvals' | 'credentials' | 'remote-desktop'
+  | 'overview' | 'tools' | 'upstream' | 'approvals' | 'credentials' | 'remote-desktop' | 'projects' | 'skills'
   | 'terminal' | 'logs' | 'tunnels' | 'processes'
   | 'workspace-favorites' | 'workspace-files' | 'workspace-editor';
 
@@ -34,6 +36,8 @@ export const routes: Record<RouteId, RouteDef> = {
   upstream: { id: 'upstream', path: '/upstream', title: 'Upstream MCP', icon: Plug },
   approvals: { id: 'approvals', path: '/approvals', title: 'Approvals', icon: ShieldCheck },
   credentials: { id: 'credentials', path: '/credentials', title: 'Akun browser', icon: KeyRound },
+  projects: { id: 'projects', path: '/projects', title: 'Proyek', icon: FolderGit2 },
+  skills: { id: 'skills', path: '/skills', title: 'Skill', icon: Sparkles },
   'remote-desktop': { id: 'remote-desktop', path: '/remote-desktop', title: 'Remote Desktop', icon: MonitorSmartphone },
   terminal: { id: 'terminal', path: '/terminal', title: 'Terminal', icon: TerminalIcon },
   logs: { id: 'logs', path: '/logs', title: 'Logs', icon: ScrollText },
@@ -44,7 +48,7 @@ export const routes: Record<RouteId, RouteDef> = {
   'workspace-editor': { id: 'workspace-editor', path: '/workspace/editor', title: 'Editor', icon: Code2 },
 };
 
-export const mainNav: RouteId[] = ['overview', 'tools', 'upstream', 'approvals', 'credentials', 'remote-desktop', 'terminal', 'processes', 'logs', 'tunnels'];
+export const mainNav: RouteId[] = ['overview', 'projects', 'skills', 'tools', 'upstream', 'approvals', 'credentials', 'remote-desktop', 'terminal', 'processes', 'logs', 'tunnels'];
 export const workspaceNav: RouteId[] = ['workspace-favorites', 'workspace-files', 'workspace-editor'];
 
 const byPath = new Map<string, RouteId>(Object.values(routes).map((route) => [route.path, route.id]));

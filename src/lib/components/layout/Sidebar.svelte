@@ -16,11 +16,19 @@
     if (router.inWorkspace) workspaceOpen = true;
   });
 
+  // On small screens the sidebar is a drawer: close it after navigating.
+  $effect(() => {
+    void router.current;
+    ui.mobileNavOpen = false;
+  });
+
   function onWorkspaceClick() {
     if (collapsed && window.matchMedia('(min-width: 768px)').matches) router.navigate('workspace-files');
     else workspaceOpen = !workspaceOpen;
   }
 </script>
+
+<svelte:window onkeydown={(event) => { if (event.key === 'Escape' && ui.mobileNavOpen) ui.mobileNavOpen = false; }} />
 
 {#if ui.mobileNavOpen}
   <button

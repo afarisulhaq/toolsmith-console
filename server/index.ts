@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { RUNTIME_REQUEST_TIMEOUT_MS } from "./runtime-timeout.js";
+import { projectsRouteAllowed } from "./projects-routes.js";
 import { isRemoteDesktopView, remoteDesktopRouteAllowed, remoteRedirectAllowed, remoteViewBase, REMOTE_REQUEST_HEADERS, REMOTE_RESPONSE_HEADERS } from "./remote-desktop.js";
 
 function initializeDatabase(): Database {
@@ -162,6 +163,7 @@ async function testConnection(baseUrlValue: unknown, credentialValue: unknown) {
 
 function runtimeRouteAllowed(path: string, method: string): boolean {
   if (remoteDesktopRouteAllowed(path, method)) return true;
+  if (projectsRouteAllowed(path, method)) return true;
   const exact: Record<string, string[]> = {
     "/api/root-commands": ["GET", "PUT"],
     "/api/root-commands/password": ["PUT"],
