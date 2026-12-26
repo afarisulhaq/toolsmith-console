@@ -160,8 +160,19 @@ export const approvalsApi = {
   clear: () => postJson('/api/approvals/clear'),
 };
 
+export interface ToolCallLogPage { logs: ToolCallLog[]; total: number; page: number; pageSize: number; pages: number }
 export const logsApi = {
   list: async (limit = 200) => (await request<{ logs: ToolCallLog[] }>(`/api/logs?limit=${limit}`)).logs ?? [],
+  /** One page of tool calls with the total. Older runtimes without paging return the newest calls only. */
+  page: async (input: { page: number; pageSize: number; status?: string; query?: string }): Promise<ToolCallLogPage> => {
+    const params = new URLSearchParams({ page: String(input.page), pageSize: String(input.pageSize), limit: String(input.pageSize) });
+    if (input.status && input.status !== 'all') params.set('status', input.status);
+    if (input.query) params.set('q', input.query);
+    const result = await request<Partial<ToolCallLogPage> & { logs?: ToolCallLog[] }>('/api/logs?' + params);
+    const logs = result.logs ?? [];
+    if (typeof result.total === 'number') return { logs, total: result.total, page: result.page ?? input.page, pageSize: result.pageSize ?? input.pageSize, pages: result.pages ?? 1 };
+    return { logs, total: logs.length, page: 1, pageSize: input.pageSize, pages: 1 };
+  },
 };
 
 export type TerminalScope = 'general' | 'project';

@@ -1,246 +1,185 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Check, ChevronDown, RefreshCw, ScrollText } from '@lucide/svelte';
+  import { ChevronLeft, ChevronRight, RefreshCw, ScrollText } from '@lucide/svelte';
   import { errorMessage, logsApi } from '$lib/api';
   import { onServerEvents } from '$lib/api/events';
-  import { EmptyState, IconButton, Menu, MenuItem, Panel, SearchInput, Skeleton } from '$lib/components/ui';
+  import { EmptyState, IconButton, OptionDropdown, Panel, SearchInput, Skeleton } from '$lib/components/ui';
   import type { ToolCallLog } from '$lib/types';
   import { LogRow } from '$features/logs';
 
   type StatusFilter = 'all' | 'waiting_approval' | 'running' | 'success' | 'error';
-  const statusOptions = (['all', 'waiting_approval', 'running', 'success', 'error'] as const).map((value) => ({ value, label: value === 'waiting_approval' ? 'waiting approval' : value }));
-  let liveLogUpdates = new Map<string, ToolCallLog>();
-  let loadGeneration = 0;
+  const statusOptions: { value: StatusFilter; label: string }[] = [
+    { value: 'all', label: 'All statuses' },
+    { value: 'waiting_approval', label: 'Waiting approval' },
+    { value: 'running', label: 'Running' },
+    { value: 'success', label: 'Success' },
+    { value: 'error', label: 'Error' },
+  ];
+  const pageSizeOptions = [
+    { value: '25', label: '25 per page' },
+    { value: '50', label: '50 per page' },
+    { value: '100', label: '100 per page' },
+  ];
 
-  // Newest first. Each timestamp is parsed once per sort instead of on every comparison.
-  function sortNewest(items: ToolCallLog[], max: number) {
-    return items
-      .map((log) => [Date.parse(log.timestamp) || 0, log] as const)
-      .sort((a, b) => b[0] - a[0])
-      .slice(0, max)
-      .map(([, log]) => log);
-  }
-
+  // The runtime pages and filters in SQLite; this view only holds one page.
   let logs = $state<ToolCallLog[]>([]);
+  let total = $state(0);
+  let pages = $state(1);
+  let page = $state(1);
+  let pageSize = $state(50);
+  let status = $state<StatusFilter>('all');
+  let search = $state('');
+  let query = $state('');
   let loading = $state(true);
   let error = $state('');
-  let search = $state('');
-  // Filtering waits for a short pause in typing so long lists don't re-filter on every key.
-  let query = $state('');
+  let expandedId = $state('');
+  // Calls that arrived while you are on a later page or a filtered view.
+  let newCalls = $state(0);
+  let generation = 0;
+
+  // Search waits for a short pause in typing, then starts again from page 1.
   $effect(() => {
-    const next = search;
-    const timer = setTimeout(() => (query = next.trim().toLowerCase()), 150);
+    const next = search.trim();
+    const timer = setTimeout(() => { if (next !== query) { query = next; page = 1; } }, 250);
     return () => clearTimeout(timer);
   });
-  let status = $state<StatusFilter>('all');
-  let expandedId = $state('');
-  let loadMoreSentinel = $state<HTMLDivElement>();
-  let loadingMore = $state(false);
-  let hasMore = $state(true);
-  let limit = $state(200);
 
-  const filtered = $derived.by(() => {
-    return logs.filter(
-      (log) =>
-        (status === 'all' || log.status === status) &&
-        (!query || `${log.toolName} ${log.sessionId ?? ''} ${log.requestId ?? ''}`.toLowerCase().includes(query)),
-    );
-  });
-
-  const groupedLogs = $derived.by(() => {
-    const groups: { date: string; label: string; logs: ToolCallLog[] }[] = [];
-    const byDate = new Map<string, { date: string; label: string; logs: ToolCallLog[] }>();
-    const today = new Date();
-    const yesterday = new Date(today);
-    yesterday.setDate(today.getDate() - 1);
-    const dateKey = (value: Date) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
-    const todayKey = dateKey(today);
-    const yesterdayKey = dateKey(yesterday);
-    for (const log of filtered) {
-      const date = new Date(log.timestamp);
-      if (Number.isNaN(date.getTime())) continue;
-      const key = dateKey(date);
-      let group = byDate.get(key);
-      if (!group) {
-        const label = key === todayKey ? 'Today' : key === yesterdayKey ? 'Yesterday' : date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-        group = { date: key, label, logs: [] };
-        byDate.set(key, group);
-        groups.push(group);
-      }
-      group.logs.push(log);
-    }
-    return groups;
+  $effect(() => {
+    void [page, pageSize, status, query];
+    void load();
   });
 
   async function load() {
-    const generation = ++loadGeneration;
+    const current = ++generation;
     loading = true;
     error = '';
     try {
-      const fetched = await logsApi.list(limit);
-      if (generation !== loadGeneration) return;
-      const merged = new Map(fetched.map((log) => [log.id, log]));
-      for (const live of liveLogUpdates.values()) merged.set(live.id, live);
-      logs = sortNewest([...merged.values()], limit);
-      hasMore = fetched.length >= limit;
-    } catch (err) {
-      if (generation === loadGeneration) error = errorMessage(err, 'Unable to load logs');
+      const result = await logsApi.page({ page, pageSize, status, query });
+      if (current !== generation) return;
+      logs = result.logs;
+      total = result.total;
+      pages = result.pages;
+      if (result.page !== page) page = result.page;
+      newCalls = 0;
+    } catch (cause) {
+      if (current === generation) error = errorMessage(cause, 'Unable to load logs');
     } finally {
-      if (generation === loadGeneration) loading = false;
+      if (current === generation) loading = false;
     }
   }
 
-  async function loadMore() {
-    if (loading || loadingMore || !hasMore) return;
-    loadingMore = true;
-    const nextLimit = limit + 100;
-    try {
-      const fetched = await logsApi.list(nextLimit);
-      const merged = new Map(fetched.map((log) => [log.id, log]));
-      for (const live of liveLogUpdates.values()) merged.set(live.id, live);
-      const nextLogs = sortNewest([...merged.values()], nextLimit);
-      if (nextLogs.length <= logs.length) {
-        hasMore = false;
-      } else {
-        logs = nextLogs;
-        limit = nextLimit;
-        hasMore = fetched.length >= nextLimit;
-      }
-    } catch (err) {
-      error = errorMessage(err, 'Unable to load more logs');
-    } finally {
-      loadingMore = false;
-    }
-  }
+  const live = $derived(page === 1 && status === 'all' && !query);
 
-  // Live events arrive in bursts while an agent works; apply them once per frame.
-  const pendingLive = new Map<string, ToolCallLog>();
-  let flushQueued = false;
-  function scheduleLiveFlush() {
-    if (flushQueued) return;
-    flushQueued = true;
-    requestAnimationFrame(() => {
-      flushQueued = false;
-      if (!pendingLive.size) return;
-      const updates = [...pendingLive.values()];
-      pendingLive.clear();
-      const known = new Map(logs.map((item, index) => [item.id, index]));
-      const next = logs.slice();
-      const fresh: ToolCallLog[] = [];
-      for (const log of updates) {
-        const index = known.get(log.id);
-        if (index !== undefined && next[index].timestamp === log.timestamp) next[index] = log;
-        else fresh.push(log);
-      }
-      if (!fresh.length) { logs = next; return; }
-      const freshIds = new Set(fresh.map((log) => log.id));
-      logs = sortNewest([...next.filter((log) => !freshIds.has(log.id)), ...fresh], limit);
-    });
+  // Live events come in bursts while an agent works; apply them once per frame.
+  const pending = new Map<string, ToolCallLog>();
+  let queued = false;
+  function applyLive() {
+    queued = false;
+    if (!pending.size) return;
+    const updates = [...pending.values()];
+    pending.clear();
+    const index = new Map(logs.map((log, i) => [log.id, i]));
+    const next = logs.slice();
+    let added = 0;
+    for (const log of updates) {
+      const at = index.get(log.id);
+      if (at !== undefined) next[at] = log;
+      else if (live) { next.unshift(log); added++; }
+      else if (!index.has(log.id)) newCalls++;
+    }
+    if (added) {
+      next.sort((a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0));
+      total += added;
+      pages = Math.max(1, Math.ceil(total / pageSize));
+    }
+    logs = next.slice(0, pageSize);
   }
 
   onMount(() => {
-    void load();
-    const onInstanceChange = () => {
-      loadGeneration++;
-      logs = [];
-      liveLogUpdates = new Map();
-      expandedId = '';
-      limit = 200;
-      hasMore = true;
-      void load();
-    };
+    const onInstanceChange = () => { expandedId = ''; page = 1; void load(); };
     window.addEventListener('toolsmith-console:instance-change', onInstanceChange);
-    const stopEvents = onServerEvents(['tool_call.created', 'tool_call.updated'], (event) => {
+    const stop = onServerEvents(['tool_call.created', 'tool_call.updated'], (event) => {
       try {
         const log = JSON.parse(event.data) as ToolCallLog;
         if (!log?.id) return;
-        liveLogUpdates.set(log.id, log);
-        while (liveLogUpdates.size > limit * 2) {
-          const oldest = liveLogUpdates.keys().next().value;
-          if (oldest === undefined) break;
-          liveLogUpdates.delete(oldest);
-        }
-        pendingLive.set(log.id, log);
-        scheduleLiveFlush();
-      } catch {
-        // Ignore malformed live events; manual refresh can recover the persisted state.
-      }
+        pending.set(log.id, log);
+        if (!queued) { queued = true; requestAnimationFrame(applyLive); }
+      } catch { /* ignore malformed events; refresh recovers */ }
     });
-    return () => { stopEvents(); window.removeEventListener('toolsmith-console:instance-change', onInstanceChange); };
+    return () => { stop(); window.removeEventListener('toolsmith-console:instance-change', onInstanceChange); };
   });
 
-  $effect(() => {
-    const sentinel = loadMoreSentinel;
-    if (!sentinel || !hasMore || loadingMore) return;
-    const root = sentinel.closest('.overflow-y-auto');
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) void loadMore();
-    }, { root, rootMargin: '300px 0px' });
-    observer.observe(sentinel);
-    return () => observer.disconnect();
+  const groups = $derived.by(() => {
+    const out: { key: string; label: string; logs: ToolCallLog[] }[] = [];
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    const keyOf = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    for (const log of logs) {
+      const date = new Date(log.timestamp);
+      if (Number.isNaN(date.getTime())) continue;
+      const key = keyOf(date);
+      let group = out.at(-1);
+      if (!group || group.key !== key) {
+        const label = key === keyOf(today) ? 'Today' : key === keyOf(yesterday) ? 'Yesterday' : date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+        group = { key, label, logs: [] };
+        out.push(group);
+      }
+      group.logs.push(log);
+    }
+    return out;
   });
+
+  const from = $derived(total === 0 ? 0 : (page - 1) * pageSize + 1);
+  const to = $derived(Math.min(total, (page - 1) * pageSize + logs.length));
+  // Compact page list: 1 … 4 5 6 … 20
+  const pageList = $derived.by(() => {
+    const set = new Set([1, pages, page - 1, page, page + 1].filter((n) => n >= 1 && n <= pages));
+    const sorted = [...set].sort((a, b) => a - b);
+    const out: (number | '…')[] = [];
+    sorted.forEach((n, i) => { if (i && n - sorted[i - 1] > 1) out.push('…'); out.push(n); });
+    return out;
+  });
+  const nf = new Intl.NumberFormat();
+  function goTo(next: number) {
+    page = Math.min(Math.max(next, 1), pages);
+    expandedId = '';
+    document.querySelector('main .overflow-y-auto')?.scrollTo({ top: 0 });
+  }
 </script>
 
-<Panel title="Tool call logs" description="Persistent MCP tool-call history stored in SQLite.">
+<Panel title="Tool call logs" description="Every MCP tool call this server has handled, newest first.">
+  {#snippet actions()}
+    <IconButton label="Refresh" onclick={() => void load()}><RefreshCw size={15} class={loading ? 'animate-spin' : ''} /></IconButton>
+  {/snippet}
   <div class="flex flex-col gap-2 border-b border-line p-3 sm:flex-row sm:items-center">
-    <SearchInput class="flex-1" bind:value={search} placeholder="Search tool calls…" label="Search tool calls" />
-    <div class="flex items-center gap-2">
-      <Menu width="w-48">
-        {#snippet trigger({ toggle, open })}
-          <button
-            type="button"
-            aria-label="Filter by status"
-            aria-haspopup="menu"
-            aria-expanded={open}
-            onclick={toggle}
-            class="inline-flex h-8 items-center gap-2 rounded-md border border-line bg-surface px-3 text-sm text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
-          >
-            <span class="text-fg-faint">Status</span>
-            <span class="capitalize">{status === 'all' ? 'All statuses' : status === 'waiting_approval' ? 'Waiting approval' : status}</span>
-            <ChevronDown size={14} class="text-fg-faint" />
-          </button>
-        {/snippet}
-        {#snippet children({ close })}
-          {#each statusOptions as option (option.value)}
-            <MenuItem
-              class="justify-between capitalize"
-              aria-checked={status === option.value}
-              role="menuitemradio"
-              onclick={() => {
-                status = option.value;
-                close();
-              }}
-            >
-              <span>{option.value === 'all' ? 'All statuses' : option.label}</span>
-              {#if status === option.value}<Check size={14} class="text-accent-hover" />{/if}
-            </MenuItem>
-          {/each}
-        {/snippet}
-      </Menu>
-      <IconButton label="Refresh logs" variant="outline" disabled={loading} onclick={load}>
-        {#if loading}<Skeleton class="size-3.5" />{:else}<RefreshCw size={14} />{/if}
-      </IconButton>
-    </div>
+    <SearchInput class="flex-1" bind:value={search} placeholder="Search by tool, session or request id…" label="Search tool calls" />
+    <OptionDropdown options={statusOptions} value={status} label="Filter by status" width="w-52" class="sm:w-48" onchange={(next) => { status = next; page = 1; }} />
   </div>
 
+  {#if newCalls}
+    <button type="button" class="flex w-full items-center justify-center gap-2 border-b border-line bg-accent/10 px-4 py-2 text-sm font-medium text-accent transition-colors hover:bg-accent/15" onclick={() => { const same = page === 1 && status === 'all' && !query; search = ''; query = ''; status = 'all'; goTo(1); if (same) void load(); }}>
+      {newCalls} new {newCalls === 1 ? 'call' : 'calls'}, show latest
+    </button>
+  {/if}
+
   {#if error}
-    <p class="px-4 py-4 text-sm text-danger" role="alert">{error}</p>
-  {:else if loading && logs.length === 0}
+    <p class="border-b border-line bg-danger/5 px-4 py-2.5 text-sm text-danger" role="alert">{error}</p>
+  {/if}
+
+  {#if loading && !logs.length}
     <div class="divide-y divide-line" aria-busy="true" aria-label="Loading logs">
-      {#each Array(8) as _, index (index)}
-        <div class="flex items-center gap-3 px-4 py-3.5"><Skeleton class="h-3 w-16" /><Skeleton class="h-3 w-48" /><Skeleton class="ml-auto h-4 w-14" /></div>
-      {/each}
+      {#each Array(8) as _, index (index)}<div class="flex items-center gap-3 px-4 py-3"><Skeleton class="h-3 w-16" /><Skeleton class="h-3 w-40" /><Skeleton class="ml-auto h-5 w-16 rounded-md" /></div>{/each}
     </div>
-  {:else if filtered.length === 0}
-    <EmptyState icon={ScrollText} title="No tool calls found" description="Tool calls made through the MCP server will appear here." />
+  {:else if !logs.length}
+    <EmptyState icon={ScrollText} title={query || status !== 'all' ? 'No matching tool calls' : 'No tool calls yet'} description={query || status !== 'all' ? 'Try another search or status.' : 'Tool calls made through this MCP server appear here.'} />
   {:else}
-    <div>
-      {#each groupedLogs as group (group.date)}
+    <div class={['transition-opacity', loading && 'opacity-60']}>
+      {#each groups as group (group.key)}
         <section aria-label={group.label}>
-          <div class="sticky top-0 z-10 flex items-center gap-3 border-y border-line bg-surface/95 px-4 py-2.5 backdrop-blur">
+          <div class="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-surface-raised/95 px-4 py-2 backdrop-blur">
             <span class="text-xs font-semibold text-fg">{group.label}</span>
-            <span class="text-xs text-fg-faint">{group.logs[0] ? new Date(group.logs[0].timestamp).toLocaleDateString() : group.date}</span>
-            <span class="ml-auto text-xs tabular-nums text-fg-faint">{group.logs.length} {group.logs.length === 1 ? 'tool call' : 'tool calls'}</span>
+            <span class="ml-auto text-xs tabular-nums text-fg-faint">{group.logs.length} on this page</span>
           </div>
           <div class="divide-y divide-line">
             {#each group.logs as log (log.id)}
@@ -251,11 +190,23 @@
       {/each}
     </div>
   {/if}
-  {#if !loading && hasMore}
-    <div bind:this={loadMoreSentinel} class="flex min-h-12 items-center justify-center border-t border-line px-4 py-3 text-xs text-fg-muted" aria-live="polite">
-      {#if loadingMore}Loading more tool calls…{:else}Scroll for more{/if}
+
+  <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-2.5">
+    <span class="text-sm tabular-nums text-fg-subtle">{#if total}{nf.format(from)}–{nf.format(to)} of {nf.format(total)}{:else}0 calls{/if}</span>
+    <div class="flex items-center gap-2">
+      <OptionDropdown options={pageSizeOptions} value={String(pageSize)} label="Rows per page" width="w-40" placement="auto" variant="ghost" onchange={(next) => { pageSize = Number(next); page = 1; }} />
+      <nav class="flex items-center gap-0.5" aria-label="Pagination">
+        <IconButton size="sm" label="Previous page" disabled={page <= 1 || loading} onclick={() => goTo(page - 1)}><ChevronLeft size={15} /></IconButton>
+        {#each pageList as item, i (i + '-' + item)}
+          {#if item === '…'}<span class="px-1 text-sm text-fg-faint">…</span>
+          {:else}
+            <button type="button" aria-current={item === page ? 'page' : undefined} disabled={loading && item !== page}
+              class={['h-7 min-w-7 rounded-lg px-2 text-sm tabular-nums transition-colors', item === page ? 'bg-surface-active font-medium text-fg' : 'text-fg-subtle hover:bg-surface-hover hover:text-fg']}
+              onclick={() => goTo(item)}>{item}</button>
+          {/if}
+        {/each}
+        <IconButton size="sm" label="Next page" disabled={page >= pages || loading} onclick={() => goTo(page + 1)}><ChevronRight size={15} /></IconButton>
+      </nav>
     </div>
-  {:else if !hasMore && logs.length > 0}
-    <p class="border-t border-line px-4 py-3 text-center text-xs text-fg-faint">All available tool calls loaded</p>
-  {/if}
+  </footer>
 </Panel>
