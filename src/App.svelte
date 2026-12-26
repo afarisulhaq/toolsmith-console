@@ -25,6 +25,7 @@
   import Upstream from './pages/Upstream.svelte';
   import Approvals from './pages/Approvals.svelte';
   import Credentials from './pages/Credentials.svelte';
+  import RemoteDesktop from './pages/RemoteDesktop.svelte';
   import GlobalApprovalNotifications from './features/approvals/GlobalApprovalNotifications.svelte';
   import ToastViewport from '$lib/components/ui/ToastViewport.svelte';
   import WorkspaceOverlays from './features/workspace/WorkspaceOverlays.svelte';
@@ -174,6 +175,8 @@
       <Approvals />
     {:else if router.current === 'credentials'}
       <Credentials />
+    {:else if router.current === 'remote-desktop'}
+      <RemoteDesktop />
   {:else if router.current === 'terminal'}
     <TerminalPage />
   {:else if router.current === 'logs'}

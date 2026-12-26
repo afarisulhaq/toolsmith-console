@@ -1,6 +1,7 @@
 import type {
   BrowserCredential,
   BrowserCredentialInput,
+  RemoteDesktopStatus,
   Approval,
   EditorSession,
   FavoriteEntry,
@@ -242,4 +243,12 @@ export const credentialsApi = {
       method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
     })).credential,
   remove: (id: string) => request<{ deleted: boolean }>('/api/credentials/' + enc(id), { method: 'DELETE' }),
+};
+
+export const remoteDesktopApi = {
+  status: async () => (await request<{ remoteDesktop: RemoteDesktopStatus }>('/api/remote-desktop')).remoteDesktop,
+  start: async () => (await request<{ remoteDesktop: RemoteDesktopStatus }>('/api/remote-desktop/start', { method: 'POST' })).remoteDesktop,
+  stop: async () => (await request<{ remoteDesktop: RemoteDesktopStatus }>('/api/remote-desktop/stop', { method: 'POST' })).remoteDesktop,
+  /** The proxied TailRemote viewer on the console's own origin. */
+  viewUrl: () => runtimeUrl('/api/remote-desktop/view/'),
 };

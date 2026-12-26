@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { RUNTIME_REQUEST_TIMEOUT_MS } from "./runtime-timeout.js";
+import { isRemoteDesktopView, remoteDesktopRouteAllowed, remoteRedirectAllowed, remoteViewBase, REMOTE_REQUEST_HEADERS, REMOTE_RESPONSE_HEADERS } from "./remote-desktop.js";
 
 function initializeDatabase(): Database {
   const dbPath = resolve("./data/toolsmith-console.sqlite");
@@ -160,6 +161,7 @@ async function testConnection(baseUrlValue: unknown, credentialValue: unknown) {
 }
 
 function runtimeRouteAllowed(path: string, method: string): boolean {
+  if (remoteDesktopRouteAllowed(path, method)) return true;
   const exact: Record<string, string[]> = {
     "/api/root-commands": ["GET", "PUT"],
     "/api/root-commands/password": ["PUT"],
@@ -229,12 +231,23 @@ async function proxyRuntime(req: Request, instanceId: string, path: string, inco
       if (value) headers.set(key, value);
     }
     if (row.credential) headers.set("authorization", "Bearer " + row.credential);
-    const init: RequestInit = { method: req.method, headers, redirect: "error" };
+    const remoteView = isRemoteDesktopView(path);
+    const viewBase = remoteView ? remoteViewBase(incoming) : "";
+    if (remoteView) {
+      for (const key of REMOTE_REQUEST_HEADERS) {
+        const value = req.headers.get(key);
+        if (value) headers.set(key, value);
+      }
+      headers.set("x-toolsmith-base", viewBase);
+    }
+    const init: RequestInit = { method: req.method, headers, redirect: remoteView ? "manual" : "error" };
     if (req.method !== "GET" && req.method !== "HEAD") init.body = await req.arrayBuffer();
     if (path !== "/api/events" && path !== "/api/tunnels/events") init.signal = AbortSignal.timeout(RUNTIME_REQUEST_TIMEOUT_MS);
     const upstream = await fetch(target, init);
+    if (remoteView && upstream.status >= 300 && upstream.status < 400 && !remoteRedirectAllowed(upstream.headers.get("location"), viewBase))
+      return fail("RUNTIME_REDIRECT_BLOCKED", "The runtime endpoint returned a redirect outside the viewer.", 502);
     const responseHeaders = new Headers();
-    for (const key of ["content-type", "cache-control", "content-disposition", "etag", "last-modified", "accept-ranges", "content-range"]) {
+    for (const key of ["content-type", "cache-control", "content-disposition", "etag", "last-modified", "accept-ranges", "content-range", ...(remoteView ? [...REMOTE_RESPONSE_HEADERS, "location"] : [])]) {
       const value = upstream.headers.get(key);
       if (value) responseHeaders.set(key, value);
     }

@@ -1,4 +1,5 @@
 import { RUNTIME_REQUEST_TIMEOUT_MS } from "../server/runtime-timeout.js";
+import { isRemoteDesktopView, remoteDesktopRouteAllowed, remoteRedirectAllowed, remoteViewBase, REMOTE_REQUEST_HEADERS, REMOTE_RESPONSE_HEADERS } from "../server/remote-desktop.js";
 interface D1StatementLike {
   bind(...values: unknown[]): D1StatementLike;
   first<T = unknown>(): Promise<T | null>;
@@ -278,6 +279,7 @@ const exact: Record<string, string[]> = {
 };
 function allowed(path: string, method: string) {
   if (exact[path]?.includes(method)) return true;
+  if (remoteDesktopRouteAllowed(path, method)) return true;
   if (/^\/api\/terminals\/[^/]+$/.test(path)) return method === "DELETE";
   if (/^\/api\/processes\/[^/]+$/.test(path)) return method === "DELETE";
   if (/^\/api\/tunnels\/[^/]+$/.test(path)) return method === "GET";
@@ -338,6 +340,15 @@ async function proxy(
     }
     if (row.credential)
       headers.set("authorization", "Bearer " + row.credential);
+    const remoteView = isRemoteDesktopView(path);
+    const viewBase = remoteView ? remoteViewBase(incoming) : "";
+    if (remoteView) {
+      for (const k of REMOTE_REQUEST_HEADERS) {
+        const v = req.headers.get(k);
+        if (v) headers.set(k, v);
+      }
+      headers.set("x-toolsmith-base", viewBase);
+    }
     const init: RequestInit = {
       method: req.method,
       headers,
@@ -349,7 +360,8 @@ async function proxy(
       init.body = await req.arrayBuffer();
     if (path !== "/api/events" && path !== "/api/tunnels/events") init.signal = AbortSignal.timeout(RUNTIME_REQUEST_TIMEOUT_MS);
     const upstream = await fetch(target, init);
-    if (upstream.status >= 300 && upstream.status < 400) {
+    const viewRedirect = remoteView && remoteRedirectAllowed(upstream.headers.get("location"), viewBase);
+    if (upstream.status >= 300 && upstream.status < 400 && !viewRedirect) {
       return fail(
         "RUNTIME_REDIRECT_BLOCKED",
         "The runtime endpoint returned a redirect. Configure the instance with its final URL.",
@@ -365,6 +377,7 @@ async function proxy(
       "last-modified",
       "accept-ranges",
       "content-range",
+      ...(remoteView ? [...REMOTE_RESPONSE_HEADERS, "location"] : []),
     ]) {
       const v = upstream.headers.get(k);
       if (v) out.set(k, v);

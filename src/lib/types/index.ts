@@ -278,3 +278,17 @@ export interface BrowserCredentialInput {
   domains?: string[];
   hideUsername?: boolean;
 }
+
+export interface RemoteDesktopDisplay { name: string; detail: string; primary: boolean }
+export interface RemoteDesktopStatus {
+  installed: boolean;
+  version: string;
+  running: boolean;
+  url: string;
+  direct: { enabled: boolean; port: number | null };
+  displays: RemoteDesktopDisplay[];
+  sessions: string;
+  system: string;
+  encoder: string;
+  error?: string;
+}
