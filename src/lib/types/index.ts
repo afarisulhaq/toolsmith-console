@@ -2,7 +2,7 @@ export type RiskLevel = 'low' | 'medium' | 'high' | 'isolated';
 
 export type ToolPermission = 'always_allow' | 'require_approval' | 'blocked' | 'custom';
 export type ToolPermissionSection = 'read_only' | 'edit_delete' | 'other';
-export type ToolCategory = 'system_diagnostics' | 'desktop_automation' | 'files_search' | 'code_development' | 'terminal_execution' | 'web_research' | 'network_tunnels' | 'agent_workflow';
+export type ToolCategory = 'system_diagnostics' | 'desktop_automation' | 'browser_automation' | 'files_search' | 'code_development' | 'terminal_execution' | 'network_tunnels' | 'agent_workflow' | 'upstream';
 export type ToolCustomRuleAction = 'allow' | 'require_approval' | 'block';
 export type ToolCustomRuleOperator = 'equals' | 'not_equals' | 'contains' | 'not_contains' | 'starts_with' | 'ends_with' | 'greater_than' | 'less_than' | 'exists' | 'not_exists' | 'in' | 'not_in';
 export interface ToolInputField { path: string; type: 'string' | 'number' | 'integer' | 'boolean' | 'array' | 'object' | 'enum' | 'unknown'; required: boolean; description?: string; enum?: string[]; }
@@ -29,6 +29,8 @@ export interface Tool {
   section: ToolPermissionSection;
   permission: ToolPermission;
   permissionOverride: ToolPermission | null;
+  /** Built-in per-tool default applied when there is no override (older servers omit it). */
+  defaultPermission?: ToolPermission | null;
   sectionPermission: ToolPermission;
   customRule: ToolCustomRule;
   sectionCustomRule: ToolCustomRule;
@@ -79,6 +81,8 @@ export interface UpstreamTool {
   section: ToolPermissionSection;
   permission: ToolPermission;
   permissionOverride: ToolPermission | null;
+  /** Built-in per-tool default applied when there is no override (older servers omit it). */
+  defaultPermission?: ToolPermission | null;
   sectionPermission: ToolPermission;
   customRule: ToolCustomRule;
   sectionCustomRule: ToolCustomRule;
@@ -249,4 +253,28 @@ export interface EditorSession {
   root: string;
   tabs: string[];
   activePath: string | null;
+}
+
+/** Saved website account for browser automation. The password is write-only: the API never returns it. */
+export interface BrowserCredential {
+  id: string;
+  name: string;
+  label: string;
+  username: string;
+  hasPassword: true;
+  domains: string[];
+  hideUsername: boolean;
+  lastUsedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BrowserCredentialInput {
+  name?: string;
+  label?: string;
+  username?: string;
+  /** Leave empty on update to keep the stored password. */
+  password?: string;
+  domains?: string[];
+  hideUsername?: boolean;
 }

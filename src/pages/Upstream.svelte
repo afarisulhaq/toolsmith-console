@@ -1,19 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { Info, Pencil, Plug, RefreshCw, RotateCw, Trash2 } from '@lucide/svelte';
-  import {
-    Badge,
-    Button,
-    ConfirmDialog,
-    EmptyState,
-    IconButton,
-    Modal,
-    OptionDropdown,
-    Panel,
-    SearchInput,
-    StatusDot,
-    Switch,
-  } from '$lib/components/ui';
+  import { Badge, Button, ConfirmDialog, EmptyState, IconButton, Modal, OptionDropdown, Panel, SearchInput, StatusDot, Switch, ListSkeleton } from '$lib/components/ui';
   import { upstream } from '$lib/stores/upstream.svelte';
   import type { ToolPermission, UpstreamServer, UpstreamServerInput, UpstreamServerStatus } from '$lib/types';
   import { permissionOptions } from '$lib/data/tools';
@@ -122,7 +110,7 @@
   </div>
 
   {#if upstream.loading}
-    <p class="px-4 py-6 text-sm text-fg-subtle">Memuat server upstream…</p>
+    <ListSkeleton rows={3} actions={2} label="Memuat server upstream" />
   {:else}
     {#if upstream.error}
       <p class="border-b border-line px-4 py-2 text-sm text-danger" role="alert">{upstream.error}</p>
@@ -257,7 +245,7 @@
         <p class="text-sm text-danger" role="alert">{server.lastError}</p>
       {/if}
       {#if upstream.toolsLoading.has(server.id)}
-        <p class="text-sm text-fg-subtle">Memuat daftar tool…</p>
+        <ListSkeleton class="rounded-lg border border-line" rows={4} leading={false} actions={1} label="Memuat daftar tool" />
       {:else if detailTools.length}
         <ul class="divide-y divide-line rounded-lg border border-line">
           {#each detailTools as tool (tool.name)}

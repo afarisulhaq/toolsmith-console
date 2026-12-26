@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Search, File, LoaderCircle } from '@lucide/svelte';
-  import { Modal, Input } from '$lib/components/ui';
+  import { Search, File } from '@lucide/svelte';
+  import { Modal, Input, ListSkeleton } from '$lib/components/ui';
   import { workspaceApi } from '$lib/api';
   import { joinPath } from '$lib/utils/workspace';
 
@@ -139,13 +139,13 @@
     </div>
     <div class="min-h-0 flex-1 overflow-y-auto">
       {#if loadingIndex}
-        <p class="px-3 py-6 text-center text-sm text-fg-subtle">Indexing workspace files…</p>
+        <ListSkeleton rows={5} leading={false} actions={0} label="Mengindeks file workspace" />
       {:else if error}
         <p class="px-3 py-6 text-center text-sm text-danger">{error}</p>
       {:else if query.trim().length < 2}
         <p class="px-3 py-6 text-center text-sm text-fg-subtle">Ketik minimal 2 karakter untuk mencari isi file.</p>
       {:else if !results.length && searching}
-        <p class="px-3 py-6 text-center text-sm text-fg-subtle"><LoaderCircle size={15} class="mr-2 inline animate-spin" />Searching workspace…</p>
+        <ListSkeleton rows={5} leading={false} actions={0} label="Mencari di workspace" />
       {:else if !results.length}
         <p class="px-3 py-6 text-center text-sm text-fg-subtle">Tidak ada hasil yang cocok.</p>
       {:else}

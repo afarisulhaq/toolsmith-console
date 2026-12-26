@@ -3,7 +3,7 @@
   import { Activity, RefreshCw, Square, Terminal, Clock3, MemoryStick, Cpu, CircleCheck, CircleAlert, LoaderCircle } from '@lucide/svelte';
   import { errorMessage, processesApi, type ManagedProcess } from '$lib/api';
   import { onServerConnection, onServerEvent } from '$lib/api/events';
-  import { Button, EmptyState, Panel, Badge } from '$lib/components/ui';
+  import { Button, EmptyState, Panel, Badge, ListSkeleton } from '$lib/components/ui';
   import { formatDateTime, formatSize } from '$lib/utils/format';
 
   let processes = $state<ManagedProcess[]>([]);
@@ -100,7 +100,7 @@
       <div class="m-4 flex items-start gap-2 rounded-lg border border-danger/20 bg-danger/5 p-3 text-sm text-danger"><CircleAlert size={16} class="mt-0.5 shrink-0" />{error}</div>
     {/if}
     {#if loading && processes.length === 0}
-      <div class="space-y-3 p-4" aria-busy="true"><div class="h-4 w-40 animate-pulse rounded bg-surface-active"></div><div class="h-16 rounded-lg bg-surface-active"></div><div class="h-16 rounded-lg bg-surface-active"></div></div>
+      <ListSkeleton variant="cards" rows={3} actions={1} label="Memuat proses" />
     {:else if visible.length === 0}
       <EmptyState icon={Activity} title="No processes found" description={filter === 'active' ? 'There are no active processes managed by this instance.' : 'Processes launched by Toolsmith will appear here.'} />
     {:else}

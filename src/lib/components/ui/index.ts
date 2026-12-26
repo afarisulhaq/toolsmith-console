@@ -23,3 +23,6 @@ export { default as StatCard } from './StatCard.svelte';
 export { default as StatusDot } from './StatusDot.svelte';
 export { default as Switch } from './Switch.svelte';
 export type { BadgeTone } from './types';
+export { default as ListSkeleton } from './ListSkeleton.svelte';
+export { default as TreeSkeleton } from './TreeSkeleton.svelte';
+export { default as CodeSkeleton } from './CodeSkeleton.svelte';

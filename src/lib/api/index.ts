@@ -1,4 +1,6 @@
 import type {
+  BrowserCredential,
+  BrowserCredentialInput,
   Approval,
   EditorSession,
   FavoriteEntry,
@@ -93,6 +95,11 @@ export const toolsApi = {
     (await request<{ tool: Tool }>(`/api/tools/${enc(name)}`, {
       method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ permission, ...(customRule ? { customRule } : {}) }),
     })).tool,
+  /** Change many tools at once (e.g. a whole category); null restores their defaults. */
+  setBulkPermission: async (names: string[], permission: Exclude<Tool['permission'], 'custom'> | null) =>
+    (await request<{ tools: Tool[] }>('/api/tools/bulk', {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ names, permission }),
+    })).tools,
   setSectionPermission: async (section: Tool['section'], permission: Tool['permission'], customRule?: ToolCustomRule) =>
     request<{ tools: Tool[]; sectionPermissions: Record<Tool['section'], Tool['permission']>; sectionCustomRules: Record<Tool['section'], ToolCustomRule> }>(`/api/tools/sections/${section}/permission`, {
       method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ permission, ...(customRule ? { customRule } : {}) }),
@@ -222,4 +229,17 @@ export const workspaceStateApi = {
     (await request<{ session: EditorSession | null }>(`/api/workspace/editor-session?root=${enc(root)}`)).session,
   saveEditorSession: (root: string, tabs: string[], activePath: string | null) =>
     put<{ session: EditorSession | null }>('/api/workspace/editor-session', { root, tabs, activePath }),
+};
+
+export const credentialsApi = {
+  list: () => request<{ credentials: BrowserCredential[]; encryptionConfigured: boolean }>('/api/credentials'),
+  create: async (input: BrowserCredentialInput) =>
+    (await request<{ credential: BrowserCredential }>('/api/credentials', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
+    })).credential,
+  update: async (id: string, input: BrowserCredentialInput) =>
+    (await request<{ credential: BrowserCredential }>('/api/credentials/' + enc(id), {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
+    })).credential,
+  remove: (id: string) => request<{ deleted: boolean }>('/api/credentials/' + enc(id), { method: 'DELETE' }),
 };

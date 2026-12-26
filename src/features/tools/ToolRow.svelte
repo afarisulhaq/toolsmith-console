@@ -17,6 +17,9 @@
     <div class="flex min-w-0 flex-wrap items-center gap-2">
       <span class="truncate font-mono text-sm text-fg" title={tool.name}>{tool.name}</span>
       <span class={["inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[10px] font-medium leading-none", tool.section === "read_only" ? "bg-success/10 text-success" : tool.section === "edit_delete" ? "bg-warning/10 text-warning" : "bg-surface-hover text-fg-muted"]}>{tool.section === "read_only" ? "Read-only" : tool.section === "edit_delete" ? "Edit/Delete" : "Other"}</span>
+      {#if tool.defaultPermission && !tool.permissionOverride}
+        <span class="inline-flex shrink-0 items-center rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-accent" title="Izin bawaan tool ini, berlaku selama tidak ada pengaturan khusus. Kebijakan bagian tidak menimpanya.">Bawaan</span>
+      {/if}
     </div>
   </div>
   <div class="flex shrink-0 items-center gap-0.5 rounded-lg bg-surface-hover/70 p-0.5" role="group" aria-label={"Permission for " + tool.name}>

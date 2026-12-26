@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { AlertTriangle, ArrowUpRight, Check, Copy, Globe, LoaderCircle, Plus, Square } from '@lucide/svelte';
   import { errorMessage, normalizeTunnelInfo, tunnelsApi, type CloudflaredStatus, type TunnelInfo } from '$lib/api';
-    import { Panel } from '$lib/components/ui';
+    import { Panel, ListSkeleton } from '$lib/components/ui';
 
   let port = $state('5173');
   let tunnels = $state<TunnelInfo[]>([]);
@@ -158,7 +158,7 @@
   <div class="grid grid-cols-1 gap-4">
     <Panel title="Active tunnels" description="Each tunnel has its own temporary URL and can be stopped independently.">
       {#if loading && tunnels.length === 0}
-        <div class="space-y-3 p-4" aria-busy="true"><div class="h-4 w-32 animate-pulse rounded bg-surface-active"></div><div class="h-8 w-full animate-pulse rounded bg-surface-active"></div></div>
+        <ListSkeleton variant="cards" rows={2} actions={1} label="Memuat tunnel" />
       {:else if activeTunnels.length === 0}
         <div class="flex flex-col items-center px-5 py-10 text-center">
           <div class="flex size-10 items-center justify-center rounded-full bg-surface text-fg-faint"><Globe size={19} /></div>
