@@ -27,7 +27,7 @@
         {#if fill}
           {@render children()}
         {:else}
-          <div class="mx-auto w-full max-w-[1600px] p-3 sm:p-5">{@render children()}</div>
+          <div class="w-full p-3 sm:p-5">{@render children()}</div>
         {/if}
       </div>
     </main>

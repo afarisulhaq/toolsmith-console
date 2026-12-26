@@ -86,7 +86,7 @@
 {#if dashboard.loading}
   <OverviewSkeleton />
 {:else}
-  <div class="mx-auto max-w-6xl space-y-8">
+  <div class="space-y-8">
     <header class="flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0">
         <h1 class="text-2xl font-semibold tracking-[-0.025em] sm:text-3xl">{system.os?.hostname ?? 'Toolsmith server'}</h1>

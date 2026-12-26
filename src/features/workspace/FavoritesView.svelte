@@ -17,7 +17,7 @@
   }
 </script>
 
-<div class="mx-auto max-w-5xl space-y-10 py-2">
+<div class="space-y-10">
   <header class="flex flex-wrap items-end justify-between gap-4">
     <div>
       <h2 class="text-xl font-semibold tracking-[-0.02em] text-fg">Favorites</h2>
