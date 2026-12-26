@@ -63,7 +63,7 @@
   role="menu"
   tabindex="-1"
   oncontextmenu={(event) => event.preventDefault()}
-  class="fixed z-[70] min-w-48 max-w-72 animate-pop-in rounded-lg border border-line-strong bg-surface-raised p-1 shadow-pop outline-none"
+  class="fixed z-[70] min-w-48 max-w-72 animate-pop-in rounded-xl border border-line bg-pop p-1.5 shadow-pop outline-none"
   style:left="{left}px"
   style:top="{top}px"
 >

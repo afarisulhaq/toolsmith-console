@@ -20,7 +20,7 @@
         <span class="text-fg-subtle">Workspace</span>
         <ChevronRight size={14} class="shrink-0 text-fg-faint" />
       {/if}
-      <h1 class="truncate font-medium text-fg">{router.title}</h1>
+      <h1 class="truncate font-semibold tracking-[-0.01em] text-fg">{router.title}</h1>
     </nav>
   </div>
   <div class="flex shrink-0 items-center gap-2">

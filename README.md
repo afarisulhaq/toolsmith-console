@@ -18,9 +18,26 @@ The development server uses port 5173 by default. The UI, control API, runtime p
 
 Cloudflare resources use the Toolsmith Console name. When moving an existing D1 database to the new resource name, export and verify its data before switching the Worker binding; keep the previous database as a rollback backup until production verification is complete.
 
+## Accounts and sign in with Google
+
+The console is multi-user. The first account (created at setup, or the first Google sign-in) is the owner; the server recovery token (`TOOLSMITH_ADMIN_RECOVERY_TOKEN`) resets the owner's password only. Every user sees and manages only the instances they added.
+
+Sign in with Google is optional and open: any verified Google account gets its own account. To turn it on:
+
+1. In Google Cloud Console, create an OAuth client of type "Web application".
+2. Add the authorized redirect URI `https://<console-host>/control/v1/auth/google/callback`.
+3. Set these on the server (Bun: environment; Workers: `wrangler secret put` for the secret, `vars` for the rest):
+   - `TOOLSMITH_GOOGLE_CLIENT_ID`
+   - `TOOLSMITH_GOOGLE_CLIENT_SECRET`
+   - `TOOLSMITH_PUBLIC_URL`, the console's public origin, e.g. `https://console.example.com` (used for the redirect URI; recommended behind a proxy).
+
+The flow is the authorization-code flow with PKCE, a nonce, and a state that is bound to the browser by a short-lived cookie and consumed once. Users who signed up with Google can add a password in Settings, and an existing account can link or unlink Google there (unlinking needs a password, so the account stays reachable).
+
+Workers deployments need the D1 migration `migrations/0003_multi_user.sql`; the Bun server applies the same change on start.
+
 ## Security and API contract
 
-- All control API and runtime proxy endpoints require an authenticated session; /healthz remains public.
+- All control API and runtime proxy endpoints require an authenticated session; /healthz remains public. Instance lookups, runtime proxying, terminals and health checks are scoped to the instance's owner.
 - Instance credentials are stored server-side and excluded from instance responses.
 - Instance base URLs must be HTTP(S), must not contain embedded credentials/query/fragment, and must use HTTPS except for loopback development instances. Health checks use a timeout and do not follow redirects.
 - Browser clients must never supply arbitrary upstream URLs. Validate and store instance endpoints server-side to prevent SSRF and credential exposure.

@@ -15,7 +15,7 @@
 
   const variants = {
     ghost: 'text-fg-subtle hover:bg-surface-hover hover:text-fg',
-    outline: 'border border-line text-fg-subtle hover:bg-surface-hover hover:text-fg',
+    outline: 'border border-line-field bg-field text-fg-subtle hover:bg-surface-hover hover:text-fg',
   };
 </script>
 
@@ -24,7 +24,7 @@
   aria-label={label}
   title={label}
   class={[
-    'inline-flex shrink-0 items-center justify-center rounded-md transition-colors disabled:pointer-events-none disabled:opacity-40',
+    'inline-flex shrink-0 items-center justify-center rounded-lg transition-colors disabled:pointer-events-none disabled:opacity-40',
     size === 'sm' ? 'h-7 w-7' : 'h-8 w-8',
     active ? 'bg-surface-active text-fg' : variants[variant],
     className,

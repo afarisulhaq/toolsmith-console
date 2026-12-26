@@ -27,7 +27,7 @@
   }
 </script>
 
-<div role="group" aria-label={label} class={['inline-flex items-center gap-0.5 rounded-md border border-line bg-surface p-0.5', className]}>
+<div role="group" aria-label={label} class={['inline-flex items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5 dark:border-transparent dark:bg-canvas', className]}>
   {#each options as option (option.value)}
     {@const Icon = option.icon}
     <button
@@ -37,8 +37,8 @@
       title={option.ariaLabel ?? option.label}
       onclick={() => select(option.value)}
       class={[
-        'inline-flex h-6 items-center justify-center gap-1.5 rounded px-2 text-sm font-medium capitalize transition-colors',
-        value === option.value ? 'bg-surface-active text-fg' : 'text-fg-subtle hover:text-fg',
+        'inline-flex h-6 items-center justify-center gap-1.5 rounded-md px-2 text-sm font-medium capitalize transition-colors',
+        value === option.value ? 'bg-surface-active text-fg shadow-sm' : 'text-fg-subtle hover:bg-surface-hover/60 hover:text-fg',
         !option.label && 'w-6 px-0',
       ]}
     >

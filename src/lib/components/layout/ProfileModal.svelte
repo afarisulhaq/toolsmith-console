@@ -33,6 +33,14 @@
   let showRecoveryToken = $state(false);
   let passwordError = $state('');
   let passwordSaved = $state(false);
+  let googleBusy = $state(false);
+  let googleError = $state('');
+  async function unlinkGoogle() {
+    googleBusy = true; googleError = '';
+    try { await accountApi.unlinkGoogle(); await authUser.refresh(); }
+    catch (cause) { googleError = cause instanceof Error ? cause.message : 'Gagal memutus akun Google.'; }
+    finally { googleBusy = false; }
+  }
   async function loadSudoConfig() {
     sudoLoading = true; sudoError = '';
     try { sudoConfig = await rootCommandsApi.get(); }
@@ -65,15 +73,19 @@
     } catch (cause) { passwordError = cause instanceof Error ? cause.message : 'Recovery token tidak valid.'; }
     finally { passwordSaving = false; }
   }
+  // Each user changes their own password with the current one. Accounts created
+  // with Google have no password yet and set a first one without it.
+  const hasPassword = $derived(authUser.account?.hasPassword ?? true);
   async function changePassword() {
     if (passwordSaving) return;
     passwordError = ''; passwordSaved = false;
     if (newPassword.length < 8) { passwordError = 'Password baru minimal 8 karakter.'; return; }
     if (newPassword !== confirmNewPassword) { passwordError = 'Konfirmasi password baru tidak cocok.'; return; }
-    if (currentPassword === newPassword) { passwordError = 'Password baru harus berbeda dari password saat ini.'; return; }
+    if (hasPassword && currentPassword === newPassword) { passwordError = 'Password baru harus berbeda dari password saat ini.'; return; }
     passwordSaving = true;
     try {
-      await accountApi.changePasswordWithRecovery({ challenge: recoveryChallenge, currentPassword, newPassword });
+      await accountApi.changePassword({ currentPassword: hasPassword ? currentPassword : '', newPassword });
+      void authUser.refresh();
       currentPassword = ''; newPassword = ''; confirmNewPassword = ''; recoveryChallenge = '';
       passwordModalOpen = false; passwordStep = 'token'; passwordSaved = true;
     } catch (cause) { passwordError = cause instanceof Error ? cause.message : 'Gagal mengubah password.'; }
@@ -81,7 +93,7 @@
   }
   function openPasswordModal() {
     passwordError = ''; passwordSaved = false; recoveryToken = ''; recoveryChallenge = '';
-    currentPassword = ''; newPassword = ''; confirmNewPassword = ''; passwordStep = 'token'; passwordModalOpen = true;
+    currentPassword = ''; newPassword = ''; confirmNewPassword = ''; passwordStep = 'password'; passwordModalOpen = true;
   }
   $effect(() => {
     if (!open) return;
@@ -150,9 +162,26 @@
           <button type="button" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-fg-subtle transition-colors hover:bg-surface-hover hover:text-fg" aria-label="Edit display name" title="Edit display name" onclick={openDisplayNameEditor}><Pencil size={15}/></button>
         </div>
         <div class="mt-5 border-t border-line pt-4">
-          <div class="flex items-center gap-3"><LockKeyhole size={17} class="text-fg-subtle"/><div class="min-w-0 flex-1"><p class="text-sm font-medium">Password</p><p class="mt-0.5 text-xs text-fg-subtle">Verifikasi recovery token sebelum mengganti password.</p></div><Button size="sm" variant="secondary" onclick={openPasswordModal}>Change</Button></div>
-          {#if passwordSaved}<p class="mt-3 text-sm text-success" role="status">Password berhasil diubah.</p>{/if}
+          <div class="flex items-center gap-3"><LockKeyhole size={17} class="text-fg-subtle"/><div class="min-w-0 flex-1"><p class="text-sm font-medium">Password</p><p class="mt-0.5 text-xs text-fg-subtle">{hasPassword ? 'Masuk dengan username dan password.' : 'Akun ini dibuat dengan Google. Buat password supaya bisa masuk tanpa Google.'}</p></div><Button size="sm" variant="secondary" onclick={openPasswordModal}>{hasPassword ? 'Ganti' : 'Buat password'}</Button></div>
+          {#if passwordSaved}<p class="mt-3 text-sm text-success" role="status">Password berhasil disimpan.</p>{/if}
         </div>
+        {#if authUser.googleEnabled || authUser.account?.googleLinked}
+          <div class="mt-4 border-t border-line pt-4">
+            <div class="flex items-center gap-3">
+              <svg viewBox="0 0 48 48" width="17" height="17" aria-hidden="true" class="shrink-0"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-medium">Akun Google</p>
+                <p class="mt-0.5 truncate text-xs text-fg-subtle">{authUser.account?.googleLinked ? (authUser.account.email ?? 'Tertaut') : 'Tautkan supaya bisa masuk dengan Google.'}</p>
+              </div>
+              {#if authUser.account?.googleLinked}
+                <Button size="sm" variant="secondary" disabled={googleBusy || !hasPassword} title={hasPassword ? undefined : 'Buat password dulu supaya akun tetap bisa dimasuki.'} onclick={() => void unlinkGoogle()}>Putuskan</Button>
+              {:else}
+                <Button size="sm" variant="secondary" disabled={googleBusy} onclick={() => { googleBusy = true; location.href = '/control/v1/auth/google/start?mode=link'; }}>Tautkan</Button>
+              {/if}
+            </div>
+            {#if googleError}<p class="mt-3 text-sm text-danger" role="alert">{googleError}</p>{/if}
+          </div>
+        {/if}
       {:else if section === 'general'}
         <div class="mb-5"><h4 class="text-sm font-semibold">Umum</h4><p class="mt-1 text-xs text-fg-subtle">Pengaturan umum aplikasi.</p></div>
         <div class="border-t border-line pt-4">
@@ -187,7 +216,7 @@
             <div class="rounded-lg border border-line bg-surface px-3 py-3"><div class="flex items-center justify-between gap-3"><span class="text-sm text-fg-muted">Password tersimpan</span><span class={['rounded-md border px-2 py-1 text-xs', sudoConfig.passwordConfigured ? 'border-success/30 bg-success/10 text-success' : 'border-line text-fg-subtle']}>{sudoConfig.passwordConfigured ? 'Terkonfigurasi' : 'Belum diatur'}</span></div><div class="mt-2 flex items-center justify-between gap-3"><span class="text-sm text-fg-muted">Kunci enkripsi backend</span><span class={['rounded-md border px-2 py-1 text-xs', sudoConfig.encryptionConfigured ? 'border-success/30 bg-success/10 text-success' : 'border-warning/30 bg-warning/10 text-warning']}>{sudoConfig.encryptionConfigured ? 'Siap' : 'Belum dikonfigurasi'}</span></div></div>
             {#if !sudoConfig.encryptionConfigured}<p class="text-sm text-warning">Atur <code>security.encryption_key</code> (minimal 32 karakter) di config instance Toolsmith dan restart servicenya sebelum menyimpan password.</p>{/if}
           {/if}
-          <label class="block space-y-1.5 text-sm text-fg"><span class="font-medium">{sudoConfig?.passwordConfigured ? 'Password sudo baru' : 'Password sudo'}</span><div class="relative"><input type={showSudoPassword ? 'text' : 'password'} bind:value={sudoPassword} autocomplete="new-password" placeholder="Masukkan password sudo" class="w-full rounded-md border border-line bg-surface px-3 py-2 pr-10 text-sm text-fg outline-none focus:border-accent" onkeydown={(event) => event.key === 'Enter' && void saveSudoPassword()} /><button type="button" class="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-fg-subtle hover:text-fg" aria-label={showSudoPassword ? 'Sembunyikan password' : 'Tampilkan password'} onclick={() => showSudoPassword = !showSudoPassword}>{#if showSudoPassword}<EyeOff size={15}/>{:else}<Eye size={15}/>{/if}</button></div></label>
+          <label class="block space-y-1.5 text-sm text-fg"><span class="font-medium">{sudoConfig?.passwordConfigured ? 'Password sudo baru' : 'Password sudo'}</span><div class="relative"><input type={showSudoPassword ? 'text' : 'password'} bind:value={sudoPassword} autocomplete="new-password" placeholder="Masukkan password sudo" class="w-full rounded-lg border border-line-field bg-field px-3 py-2 pr-10 text-sm text-fg outline-none focus:border-accent/60" onkeydown={(event) => event.key === 'Enter' && void saveSudoPassword()} /><button type="button" class="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-fg-subtle hover:text-fg" aria-label={showSudoPassword ? 'Sembunyikan password' : 'Tampilkan password'} onclick={() => showSudoPassword = !showSudoPassword}>{#if showSudoPassword}<EyeOff size={15}/>{:else}<Eye size={15}/>{/if}</button></div></label>
           {#if sudoError}<p class="text-sm text-danger" role="alert">{sudoError}</p>{/if}{#if sudoSaved}<p class="text-sm text-success" role="status">Konfigurasi password sudo berhasil diperbarui.</p>{/if}
           <div class="flex flex-wrap gap-2"><Button size="sm" variant="primary" disabled={!sudoPassword || sudoSaving || sudoLoading || !sudoConfig?.encryptionConfigured} onclick={() => void saveSudoPassword()}>{sudoSaving ? 'Menyimpan…' : 'Simpan password'}</Button>{#if sudoConfig?.passwordConfigured}<Button size="sm" variant="secondary" disabled={sudoSaving} onclick={() => void clearSudoPassword()}>Hapus password</Button>{/if}<Button size="sm" variant="secondary" disabled={sudoLoading || sudoSaving} onclick={() => void loadSudoConfig()}>Muat ulang</Button></div>
         </div>
@@ -201,7 +230,7 @@
   <form class="space-y-4 p-4" onsubmit={(event) => { event.preventDefault(); void saveDisplayName(); }}>
     <label class="block space-y-1.5 text-sm text-fg">
       <span class="font-medium">Display name</span>
-      <input bind:value={displayNameDraft} maxlength="80" required autocomplete="nickname" placeholder="Masukkan display name" class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-fg outline-none focus:border-accent" />
+      <input bind:value={displayNameDraft} maxlength="80" required autocomplete="nickname" placeholder="Masukkan display name" class="w-full rounded-lg border border-line-field bg-field px-3 py-2 text-sm text-fg outline-none focus:border-accent/60" />
     </label>
     {#if displayNameError}<p class="text-sm text-danger" role="alert">{displayNameError}</p>{/if}
     <div class="flex justify-end gap-2">
@@ -210,16 +239,16 @@
     </div>
   </form>
 </Modal>
-<Modal open={passwordModalOpen} title="Change password" description={passwordStep === 'token' ? 'Verifikasi recovery token untuk melanjutkan.' : 'Token valid. Masukkan password lama dan password baru.'} width="max-w-md" onclose={() => { if (!passwordSaving) passwordModalOpen = false; }} autofocus>
+<Modal open={passwordModalOpen} title={hasPassword ? 'Ganti password' : 'Buat password'} description={hasPassword ? 'Masukkan password saat ini dan password baru.' : 'Setelah ini Anda bisa masuk dengan username dan password juga.'} width="max-w-md" onclose={() => { if (!passwordSaving) passwordModalOpen = false; }} autofocus>
   <form class="space-y-4 p-4" onsubmit={(event) => { event.preventDefault(); if (passwordStep === 'token') void verifyPasswordRecovery(); else void changePassword(); }}>
     {#if passwordStep === 'token'}
-      <label class="block space-y-1.5 text-sm"><span class="font-medium">Recovery token</span><div class="relative"><input type={showRecoveryToken ? 'text' : 'password'} bind:value={recoveryToken} required minlength="32" maxlength="4096" autocomplete="off" placeholder="Masukkan recovery token" class="w-full rounded-md border border-line bg-surface px-3 py-2 pr-10 text-sm text-fg outline-none focus:border-accent"/><button type="button" class="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-fg-subtle hover:text-fg" aria-label={showRecoveryToken ? 'Sembunyikan token' : 'Tampilkan token'} onclick={() => showRecoveryToken = !showRecoveryToken}>{#if showRecoveryToken}<EyeOff size={16}/>{:else}<Eye size={16}/>{/if}</button></div></label>
+      <label class="block space-y-1.5 text-sm"><span class="font-medium">Recovery token</span><div class="relative"><input type={showRecoveryToken ? 'text' : 'password'} bind:value={recoveryToken} required minlength="32" maxlength="4096" autocomplete="off" placeholder="Masukkan recovery token" class="w-full rounded-lg border border-line-field bg-field px-3 py-2 pr-10 text-sm text-fg outline-none focus:border-accent/60"/><button type="button" class="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-fg-subtle hover:text-fg" aria-label={showRecoveryToken ? 'Sembunyikan token' : 'Tampilkan token'} onclick={() => showRecoveryToken = !showRecoveryToken}>{#if showRecoveryToken}<EyeOff size={16}/>{:else}<Eye size={16}/>{/if}</button></div></label>
     {:else}
-      <label class="block space-y-1.5 text-sm"><span class="font-medium">Password lama</span><input type="password" bind:value={currentPassword} required autocomplete="current-password" class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-fg outline-none focus:border-accent" /></label>
-      <label class="block space-y-1.5 text-sm"><span class="font-medium">Password baru</span><input type="password" bind:value={newPassword} required minlength="8" maxlength="1024" autocomplete="new-password" class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-fg outline-none focus:border-accent" /></label>
-      <label class="block space-y-1.5 text-sm"><span class="font-medium">Konfirmasi password baru</span><input type="password" bind:value={confirmNewPassword} required minlength="8" maxlength="1024" autocomplete="new-password" class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-fg outline-none focus:border-accent" /></label>
+      {#if hasPassword}<label class="block space-y-1.5 text-sm"><span class="font-medium">Password saat ini</span><input type="password" bind:value={currentPassword} required autocomplete="current-password" class="w-full rounded-lg border border-line-field bg-field px-3 py-2 text-sm text-fg outline-none focus:border-accent/60" /></label>{/if}
+      <label class="block space-y-1.5 text-sm"><span class="font-medium">Password baru</span><input type="password" bind:value={newPassword} required minlength="8" maxlength="1024" autocomplete="new-password" class="w-full rounded-lg border border-line-field bg-field px-3 py-2 text-sm text-fg outline-none focus:border-accent/60" /></label>
+      <label class="block space-y-1.5 text-sm"><span class="font-medium">Konfirmasi password baru</span><input type="password" bind:value={confirmNewPassword} required minlength="8" maxlength="1024" autocomplete="new-password" class="w-full rounded-lg border border-line-field bg-field px-3 py-2 text-sm text-fg outline-none focus:border-accent/60" /></label>
     {/if}
     {#if passwordError}<p class="text-sm text-danger" role="alert">{passwordError}</p>{/if}
-    <div class="flex justify-end gap-2"><Button size="sm" variant="secondary" disabled={passwordSaving} onclick={() => passwordModalOpen = false}>Batal</Button><Button type="submit" size="sm" variant="primary" disabled={passwordSaving || (passwordStep === 'token' ? !recoveryToken.trim() : !currentPassword || !newPassword || !confirmNewPassword)}>{passwordSaving ? 'Memproses…' : passwordStep === 'token' ? 'Verifikasi token' : 'Ubah password'}</Button></div>
+    <div class="flex justify-end gap-2"><Button size="sm" variant="secondary" disabled={passwordSaving} onclick={() => passwordModalOpen = false}>Batal</Button><Button type="submit" size="sm" variant="primary" disabled={passwordSaving || (passwordStep === 'token' ? !recoveryToken.trim() : (hasPassword && !currentPassword) || !newPassword || !confirmNewPassword)}>{passwordSaving ? 'Memproses…' : passwordStep === 'token' ? 'Verifikasi token' : 'Simpan password'}</Button></div>
   </form>
 </Modal>

@@ -336,7 +336,7 @@
             </div>
             <textarea bind:value={summaryDraft} spellcheck="false" aria-label="Ringkasan proyek"
               placeholder="Tujuan proyek, stack, struktur repo, konvensi, perintah build/test, keputusan penting, status terkini…"
-              class="min-h-[200px] w-full flex-1 resize-none rounded-lg border border-line bg-surface px-3 py-2.5 font-mono text-[13px] leading-6 text-fg outline-none placeholder:text-fg-faint focus:border-accent/60"></textarea>
+              class="min-h-[200px] w-full flex-1 resize-none rounded-lg border border-line-field bg-field px-3 py-2.5 font-mono text-[13px] leading-6 text-fg outline-none placeholder:text-fg-faint focus:border-accent/60"></textarea>
             {#if detail.repoDocs.length}
               <div class="max-h-[40%] shrink-0 space-y-2 overflow-auto">
                 <p class="text-xs font-medium text-fg-muted">Dari repo (hanya dibaca, juga dikirim ke agent)</p>
@@ -357,7 +357,7 @@
           <div class="flex h-full flex-col">
             <form class="flex shrink-0 flex-col gap-2 border-b border-line p-3 sm:flex-row sm:p-4" onsubmit={(e) => { e.preventDefault(); void addNote(); }}>
               <textarea bind:value={noteDraft} rows="2" aria-label="Catatan baru" placeholder="Tulis catatan untuk agent berikutnya…"
-                class="min-h-[40px] flex-1 resize-y rounded-lg border border-line bg-surface px-3 py-2 text-sm text-fg outline-none placeholder:text-fg-faint focus:border-accent/60"></textarea>
+                class="min-h-[40px] flex-1 resize-y rounded-lg border border-line-field bg-field px-3 py-2 text-sm text-fg outline-none placeholder:text-fg-faint focus:border-accent/60"></textarea>
               <Button type="submit" size="sm" variant="primary" disabled={!noteDraft.trim()}><Plus size={13} /> Tambah</Button>
             </form>
             <div class="min-h-0 flex-1 overflow-auto p-3 sm:p-4">

@@ -20,12 +20,12 @@
 </script>
 
 <section class={['flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-surface-raised', className]}>
-  <header class="flex min-h-12 items-center justify-between gap-3 border-b border-line px-4 py-2.5">
+  <header class="flex min-h-14 items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
     <div class="flex min-w-0 items-center gap-2">
       {@render leading?.()}
       <div class="min-w-0">
-        <h2 class="truncate text-base font-medium text-fg">{title}</h2>
-        {#if description}<p class="truncate text-sm text-fg-subtle">{description}</p>{/if}
+        <h2 class="truncate text-md font-semibold tracking-[-0.01em] text-fg">{title}</h2>
+        {#if description}<p class="mt-0.5 truncate text-sm text-fg-subtle">{description}</p>{/if}
       </div>
     </div>
     <div class="flex shrink-0 items-center gap-1.5">

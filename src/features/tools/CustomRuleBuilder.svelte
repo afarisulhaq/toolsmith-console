@@ -149,7 +149,7 @@
                 {:else if fieldFor(condition.field)?.type === "enum" && fieldFor(condition.field)?.enum?.length}
                   <OptionDropdown label={"Nilai kondisi " + (index + 1)} class="mt-1 w-full" width="trigger" value={condition.value ?? fieldFor(condition.field)?.enum?.[0] ?? ""} options={(fieldFor(condition.field)?.enum ?? []).map((value) => ({ value, label: value.replace(/[_-]+/g, " ") }))} onchange={(value) => updateCondition(index, { value })} />
                 {:else}
-                  <input type={["number", "integer"].includes(fieldFor(condition.field)?.type ?? "") ? "number" : "text"} class="mt-1 min-h-9 w-full rounded-md border border-line bg-surface-raised px-2.5 text-sm text-fg" value={condition.value ?? ""} placeholder={condition.operator === "in" || condition.operator === "not_in" ? "Pisahkan beberapa nilai dengan koma" : "Masukkan nilai"} oninput={(event) => updateCondition(index, { value: event.currentTarget.value })} />
+                  <input type={["number", "integer"].includes(fieldFor(condition.field)?.type ?? "") ? "number" : "text"} class="mt-1 min-h-9 w-full rounded-lg border border-line-field bg-field px-2.5 text-sm text-fg" value={condition.value ?? ""} placeholder={condition.operator === "in" || condition.operator === "not_in" ? "Pisahkan beberapa nilai dengan koma" : "Masukkan nilai"} oninput={(event) => updateCondition(index, { value: event.currentTarget.value })} />
                 {/if}
               </label>
             {:else}

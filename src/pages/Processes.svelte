@@ -14,7 +14,11 @@
   let filter = $state<'all' | 'active' | 'finished'>('all');
   const active = $derived(processes.filter((item) => item.status === 'running' || item.status === 'stopping'));
   const finished = $derived(processes.filter((item) => item.status === 'stopped' || item.status === 'exited' || item.status === 'failed'));
-  const visible = $derived(filter === 'active' ? active : filter === 'finished' ? finished : processes);
+  const finishedLimit = 100;
+  let showAllFinished = $state(false);
+  const allVisible = $derived(filter === 'active' ? active : filter === 'finished' ? finished : processes);
+  // Finished processes pile up over time; render the newest ones and load the rest on request.
+  const visible = $derived(showAllFinished || allVisible.length <= finishedLimit ? allVisible : allVisible.slice(0, finishedLimit));
 
   function runtime(item: ManagedProcess) {
     const end = item.endedAt ? new Date(item.endedAt).getTime() : clock;
@@ -29,11 +33,22 @@
     if (status === 'failed') return 'danger';
     return 'neutral';
   }
+  // Bursts of process.updated events share one request: a reload asked for while
+  // one is in flight runs once more after it, never once per event.
+  let inFlight = false;
+  let again = false;
   async function load() {
+    if (inFlight) { again = true; return; }
+    inFlight = true;
     try { processes = await processesApi.list(); error = ''; }
     catch (err) { error = errorMessage(err, 'Unable to load managed processes'); }
-    finally { loading = false; }
+    finally {
+      loading = false;
+      inFlight = false;
+      if (again) { again = false; void load(); }
+    }
   }
+
   async function stop(item: ManagedProcess) {
     if (!item.stoppable || stoppingId) return;
     stoppingId = item.id; error = '';
@@ -52,7 +67,8 @@
         processes = processes.map((item) => metrics.has(item.id) ? { ...item, ...metrics.get(item.id) } : item);
       } catch { /* Ignore malformed telemetry events. */ }
     });
-    const clockTimer = window.setInterval(() => { clock = Date.now(); }, 1_000);
+    // Running durations tick only while something is running.
+    const clockTimer = window.setInterval(() => { if (active.length) clock = Date.now(); }, 1_000);
     let wasConnected = false;
     const unsubscribeConnection = onServerConnection((connected) => {
       if (connected && wasConnected) void load();
@@ -106,7 +122,7 @@
     {:else}
       <div class="divide-y divide-line">
         {#each visible as item (item.id)}
-          <div class="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
+          <div class="flex flex-col gap-3 p-4 [content-visibility:auto] [contain-intrinsic-size:auto_96px] lg:flex-row lg:items-center lg:justify-between">
             <div class="min-w-0 flex-1 space-y-2">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-medium text-fg">{item.label}</span>
@@ -132,6 +148,11 @@
           </div>
         {/each}
       </div>
+      {#if visible.length < allVisible.length}
+        <div class="border-t border-line p-3 text-center">
+          <Button size="sm" variant="secondary" onclick={() => (showAllFinished = true)}>Show {allVisible.length - visible.length} more</Button>
+        </div>
+      {/if}
     {/if}
   </Panel>
   <p class="px-1 text-xs text-fg-faint">This view only includes processes launched and registered by Toolsmith. It is not a complete list of every process on the operating system. Memory figures are per-process RSS; unavailable metrics are shown as a dash.</p>

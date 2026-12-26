@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ArrowLeft, ArrowRight, Check, HardDrive, Home, LayoutGrid, List, MoreVertical, PanelLeft, type LucideIcon } from '@lucide/svelte';
-  import { IconButton, Menu, MenuItem, SearchInput, SegmentedControl } from '$lib/components/ui';
+  import { IconButton, Menu, MenuItem, MenuSeparator, SearchInput, SegmentedControl } from '$lib/components/ui';
   import { browser } from './browser.svelte';
   import { prefs, type FileView } from './preferences.svelte';
 
@@ -62,7 +62,7 @@
           <span>Show hidden files</span>
           {#if prefs.showHidden}<Check size={13} class="text-accent-hover" />{/if}
         </MenuItem>
-        <div role="separator" class="my-1 h-px bg-line"></div>
+        <MenuSeparator />
         <MenuItem
           onclick={() => {
             prefs.setShowSidebar(!prefs.showSidebar);

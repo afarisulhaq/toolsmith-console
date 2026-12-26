@@ -12,10 +12,26 @@
   let liveLogUpdates = new Map<string, ToolCallLog>();
   let loadGeneration = 0;
 
+  // Newest first. Each timestamp is parsed once per sort instead of on every comparison.
+  function sortNewest(items: ToolCallLog[], max: number) {
+    return items
+      .map((log) => [Date.parse(log.timestamp) || 0, log] as const)
+      .sort((a, b) => b[0] - a[0])
+      .slice(0, max)
+      .map(([, log]) => log);
+  }
+
   let logs = $state<ToolCallLog[]>([]);
   let loading = $state(true);
   let error = $state('');
   let search = $state('');
+  // Filtering waits for a short pause in typing so long lists don't re-filter on every key.
+  let query = $state('');
+  $effect(() => {
+    const next = search;
+    const timer = setTimeout(() => (query = next.trim().toLowerCase()), 150);
+    return () => clearTimeout(timer);
+  });
   let status = $state<StatusFilter>('all');
   let expandedId = $state('');
   let loadMoreSentinel = $state<HTMLDivElement>();
@@ -24,7 +40,6 @@
   let limit = $state(200);
 
   const filtered = $derived.by(() => {
-    const query = search.trim().toLowerCase();
     return logs.filter(
       (log) =>
         (status === 'all' || log.status === status) &&
@@ -66,7 +81,7 @@
       if (generation !== loadGeneration) return;
       const merged = new Map(fetched.map((log) => [log.id, log]));
       for (const live of liveLogUpdates.values()) merged.set(live.id, live);
-      logs = [...merged.values()].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).slice(0, limit);
+      logs = sortNewest([...merged.values()], limit);
       hasMore = fetched.length >= limit;
     } catch (err) {
       if (generation === loadGeneration) error = errorMessage(err, 'Unable to load logs');
@@ -83,7 +98,7 @@
       const fetched = await logsApi.list(nextLimit);
       const merged = new Map(fetched.map((log) => [log.id, log]));
       for (const live of liveLogUpdates.values()) merged.set(live.id, live);
-      const nextLogs = [...merged.values()].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).slice(0, nextLimit);
+      const nextLogs = sortNewest([...merged.values()], nextLimit);
       if (nextLogs.length <= logs.length) {
         hasMore = false;
       } else {
@@ -96,6 +111,31 @@
     } finally {
       loadingMore = false;
     }
+  }
+
+  // Live events arrive in bursts while an agent works; apply them once per frame.
+  const pendingLive = new Map<string, ToolCallLog>();
+  let flushQueued = false;
+  function scheduleLiveFlush() {
+    if (flushQueued) return;
+    flushQueued = true;
+    requestAnimationFrame(() => {
+      flushQueued = false;
+      if (!pendingLive.size) return;
+      const updates = [...pendingLive.values()];
+      pendingLive.clear();
+      const known = new Map(logs.map((item, index) => [item.id, index]));
+      const next = logs.slice();
+      const fresh: ToolCallLog[] = [];
+      for (const log of updates) {
+        const index = known.get(log.id);
+        if (index !== undefined && next[index].timestamp === log.timestamp) next[index] = log;
+        else fresh.push(log);
+      }
+      if (!fresh.length) { logs = next; return; }
+      const freshIds = new Set(fresh.map((log) => log.id));
+      logs = sortNewest([...next.filter((log) => !freshIds.has(log.id)), ...fresh], limit);
+    });
   }
 
   onMount(() => {
@@ -120,9 +160,8 @@
           if (oldest === undefined) break;
           liveLogUpdates.delete(oldest);
         }
-        const next = new Map(logs.map((item) => [item.id, item]));
-        next.set(log.id, log);
-        logs = [...next.values()].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).slice(0, limit);
+        pendingLive.set(log.id, log);
+        scheduleLiveFlush();
       } catch {
         // Ignore malformed live events; manual refresh can recover the persisted state.
       }

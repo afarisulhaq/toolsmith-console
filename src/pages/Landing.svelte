@@ -1,0 +1,307 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { Check, Copy, ExternalLink, Moon, Sun } from '@lucide/svelte';
+  import Logo from '$lib/components/layout/Logo.svelte';
+  import { OptionDropdown } from '$lib/components/ui';
+  import { theme } from '$lib/stores/theme.svelte';
+
+  interface Props { onlogin: () => void; /** Already signed in: buttons open the console instead. */ signedIn?: boolean; }
+  let { onlogin, signedIn = false }: Props = $props();
+
+  type Lang = 'id' | 'en';
+  const LANG_KEY = 'toolsmith-landing-lang';
+  function initialLang(): Lang {
+    try {
+      const saved = localStorage.getItem(LANG_KEY);
+      if (saved === 'id' || saved === 'en') return saved;
+    } catch { /* storage unavailable */ }
+    return navigator.language?.toLowerCase().startsWith('id') ? 'id' : 'en';
+  }
+  let lang = $state<Lang>(initialLang());
+  function setLang(next: Lang) {
+    lang = next;
+    try { localStorage.setItem(LANG_KEY, next); } catch { /* ignore */ }
+  }
+  $effect(() => { document.documentElement.lang = lang; });
+
+  const INSTALL = 'curl -fsSL https://raw.githubusercontent.com/arosyihuddin/toolsmith-mcp/main/install.sh | bash';
+  const REPO = 'https://github.com/arosyihuddin/toolsmith-mcp';
+  let copied = $state(false);
+  async function copyInstall() {
+    try { await navigator.clipboard.writeText(INSTALL); copied = true; setTimeout(() => (copied = false), 1600); } catch { /* ignore */ }
+  }
+
+  // The nav sits on the hero; it only gains a backdrop once the page scrolls.
+  let scrolled = $state(false);
+  onMount(() => {
+    const onScroll = () => (scrolled = window.scrollY > 8);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  });
+
+  /* ------------------------------- live session ------------------------------ */
+  // A short, real-looking session: agents call tools, one call waits for approval.
+  type Line = { agent: string; tool: string; arg: string; result: string };
+  const session: Line[] = [
+    { agent: 'claude-code', tool: 'project_context', arg: 'toko-demo', result: '3 todo, serah terima dari codex' },
+    { agent: 'claude-code', tool: 'read', arg: 'src/routes/checkout/+page.svelte', result: '214 baris' },
+    { agent: 'codex', tool: 'browser_click', arg: '"Bayar sekarang"', result: 'tab localhost:5173' },
+    { agent: 'codex', tool: 'browser_fill_credential', arg: 'akun-staging', result: 'diisi oleh extension' },
+    { agent: 'claude-code', tool: 'write', arg: 'src/lib/stock.ts', result: '+18 −4' },
+  ];
+  const sessionEn: Line[] = [
+    { agent: 'claude-code', tool: 'project_context', arg: 'shop-demo', result: '3 todos, handoff from codex' },
+    { agent: 'claude-code', tool: 'read', arg: 'src/routes/checkout/+page.svelte', result: '214 lines' },
+    { agent: 'codex', tool: 'browser_click', arg: '"Pay now"', result: 'tab localhost:5173' },
+    { agent: 'codex', tool: 'browser_fill_credential', arg: 'staging-account', result: 'filled by the extension' },
+    { agent: 'claude-code', tool: 'write', arg: 'src/lib/stock.ts', result: '+18 −4' },
+  ];
+  const lines = $derived(lang === 'id' ? session : sessionEn);
+  const reduceMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let shown = $state(reduceMotion ? 5 : 0);
+  let decision = $state<'pending' | 'allowed' | 'denied'>('pending');
+  onMount(() => {
+    if (reduceMotion) return;
+    const timer = setInterval(() => { shown += 1; if (shown >= 5) clearInterval(timer); }, 520);
+    return () => clearInterval(timer);
+  });
+  function replay() { decision = 'pending'; if (!reduceMotion) { shown = 0; const t = setInterval(() => { shown += 1; if (shown >= 5) clearInterval(t); }, 420); } }
+
+  const copy = {
+    id: {
+      nav: { features: 'Fitur', how: 'Pemasangan', security: 'Keamanan', login: 'Masuk', open: 'Buka console' },
+      title: 'Satu server untuk semua agent AI Anda.',
+      lead: 'Toolsmith berjalan di komputer Anda dan memberi Claude, Codex, serta klien MCP lain akses ke file, terminal, dan browser. Anda yang menentukan apa yang boleh, dan semuanya terlihat dari satu console.',
+      install: 'Pasang Toolsmith',
+      sessionLabel: 'Sesi agent di komputer Anda',
+      waiting: 'menunggu persetujuan Anda',
+      allow: 'Izinkan', deny: 'Tolak', allowed: '214 test lolos', denied: 'ditolak, agent diberi tahu', replay: 'Ulangi',
+      featuresTitle: 'Apa saja yang bisa dilakukan agent',
+      featuresLead: 'Satu kali pasang. Setiap agent yang terhubung memakai tool, izin, dan konteks proyek yang sama.',
+      features: [
+        ['File dan terminal', 'read, write, bash', 'Membaca dan mengubah file di workspace, menjalankan perintah, dan memantau proses yang dijalankannya.'],
+        ['Browser Anda', 'browser_click, browser_type', 'Lewat Toolsmith Extension, agent membuka tab, mengklik, mengetik, dan mengambil screenshot di Chrome.'],
+        ['Login tanpa melihat password', 'browser_fill_credential', 'Akun disimpan terenkripsi. Agent memilih akun lewat namanya, extension yang mengetik, dan hanya di domain yang Anda izinkan.'],
+        ['Konteks proyek bersama', 'project_context, project_handoff', 'Ringkasan, catatan serah terima, dan todo dibagikan. Agent berikutnya tahu apa yang sudah dikerjakan.'],
+        ['Skill sekali pasang', 'skill_list, skill_load', 'Skill dari Claude, Codex, atau unggahan sendiri dipakai semua agent, dan bisa dimatikan per proyek.'],
+        ['Layar dan akses jarak jauh', 'Remote Desktop, Quick Tunnel', 'Lihat layar komputer dari console lewat TailRemote, atau buka akses dengan Cloudflare Quick Tunnel dan OAuth.'],
+      ],
+      howTitle: 'Pemasangan',
+      steps: [
+        ['Pasang di komputer Anda', 'Linux dengan systemd. Toolsmith berjalan sebagai service milik user Anda, tanpa root.'],
+        ['Hubungkan agent', 'Tambahkan Toolsmith sebagai MCP server di Claude, Codex, Cursor, atau klien lain, lewat HTTP atau STDIO.'],
+        ['Atur dari console', 'Setujui permintaan, atur izin tool, dan kelola proyek, skill, serta akun browser.'],
+      ],
+      copy: 'Salin', copied: 'Tersalin',
+      secTitle: 'Anda yang memegang kendali',
+      sec: [
+        'Setiap tool punya izin sendiri: selalu boleh, tanya dulu, atau diblokir.',
+        'Password akun browser disimpan terenkripsi dan tidak pernah dikirim ke model.',
+        'Catatan dan ringkasan proyek otomatis menyamarkan token dan kunci rahasia.',
+        'Perintah shell bukan sandbox. Perintah berjalan dengan hak akses user service, jadi atur izinnya sesuai kebutuhan.',
+      ],
+      footer: 'Toolsmith, sumber terbuka.',
+    },
+    en: {
+      nav: { features: 'Features', how: 'Install', security: 'Security', login: 'Sign in', open: 'Open console' },
+      title: 'One server for all your AI agents.',
+      lead: 'Toolsmith runs on your computer and gives Claude, Codex and other MCP clients access to files, the terminal and your browser. You decide what is allowed, and you see all of it from one console.',
+      install: 'Install Toolsmith',
+      sessionLabel: 'An agent session on your computer',
+      waiting: 'waiting for your approval',
+      allow: 'Allow', deny: 'Deny', allowed: '214 tests passed', denied: 'denied, the agent was told', replay: 'Replay',
+      featuresTitle: 'What your agents can do',
+      featuresLead: 'Install it once. Every connected agent shares the same tools, permissions and project context.',
+      features: [
+        ['Files and terminal', 'read, write, bash', 'Read and change files in the workspace, run commands and watch the processes they start.'],
+        ['Your browser', 'browser_click, browser_type', 'With Toolsmith Extension, agents open tabs, click, type and take screenshots in Chrome.'],
+        ['Sign in without seeing passwords', 'browser_fill_credential', 'Accounts are stored encrypted. The agent picks one by name, the extension types it, only on domains you allow.'],
+        ['Shared project context', 'project_context, project_handoff', 'Summaries, handoff notes and todos are shared. The next agent knows what was already done.'],
+        ['Skills, installed once', 'skill_list, skill_load', 'Skills from Claude, Codex or your own uploads work for every agent, and can be turned off per project.'],
+        ['Screen and remote access', 'Remote Desktop, Quick Tunnel', 'See your screen from the console through TailRemote, or open access with Cloudflare Quick Tunnel and OAuth.'],
+      ],
+      howTitle: 'Install',
+      steps: [
+        ['Install on your computer', 'Linux with systemd. Toolsmith runs as a service owned by your user, without root.'],
+        ['Connect your agents', 'Add Toolsmith as an MCP server in Claude, Codex, Cursor or another client, over HTTP or STDIO.'],
+        ['Manage from the console', 'Approve requests, set tool permissions and manage projects, skills and browser accounts.'],
+      ],
+      copy: 'Copy', copied: 'Copied',
+      secTitle: 'You stay in control',
+      sec: [
+        'Every tool has its own permission: always allow, ask first or block.',
+        'Browser account passwords are stored encrypted and never sent to the model.',
+        'Project notes and summaries redact tokens and secret keys automatically.',
+        'Shell commands are not a sandbox. They run with the service user’s rights, so set permissions to match.',
+      ],
+      footer: 'Toolsmith, open source.',
+    },
+  } as const;
+  const t = $derived(copy[lang]);
+  const primaryLabel = $derived(signedIn ? t.nav.open : t.nav.login);
+  const langOptions = [
+    { value: 'id' as Lang, label: 'Bahasa Indonesia', short: 'ID' },
+    { value: 'en' as Lang, label: 'English', short: 'EN' },
+  ];
+  const agentColor = (agent: string) => (agent === 'codex' ? 'text-info' : 'text-accent');
+</script>
+
+<svelte:head><title>Toolsmith: {t.title}</title></svelte:head>
+
+<div class="min-h-full bg-surface text-fg">
+  <header class={['sticky top-0 z-30 transition-colors duration-200', scrolled ? 'border-b border-line bg-surface/90 backdrop-blur-md' : 'border-b border-transparent']}>
+    <div class="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-8">
+      <a href="/" class="flex items-center gap-2 rounded-lg" aria-label="Toolsmith"><Logo size={26} full /></a>
+      <nav class="hidden items-center gap-5 text-base text-fg-subtle md:flex" aria-label="Landing">
+        <a href="#fitur" class="transition-colors hover:text-fg">{t.nav.features}</a>
+        <a href="#pasang" class="transition-colors hover:text-fg">{t.nav.how}</a>
+        <a href="#keamanan" class="transition-colors hover:text-fg">{t.nav.security}</a>
+      </nav>
+      <div class="ml-auto flex items-center gap-1">
+        <OptionDropdown options={langOptions} value={lang} label="Bahasa / Language" width="w-48" variant="ghost" onchange={setLang} />
+        <button type="button" class="flex h-9 w-9 items-center justify-center rounded-lg text-fg-subtle transition-colors hover:bg-surface-hover hover:text-fg"
+          aria-label={theme.current === 'dark' ? 'Light mode' : 'Dark mode'} title={theme.current === 'dark' ? 'Light mode' : 'Dark mode'}
+          onclick={(event) => theme.toggle(event.currentTarget)}>
+          {#if theme.current === 'dark'}<Sun size={16} />{:else}<Moon size={16} />{/if}
+        </button>
+        <a href={REPO} target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"
+          class="flex h-9 w-9 items-center justify-center rounded-lg text-fg-subtle transition-colors hover:bg-surface-hover hover:text-fg">
+          <svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        </a>
+        <button type="button" onclick={onlogin} class="ml-1 inline-flex h-9 shrink-0 items-center rounded-lg bg-fg px-3.5 text-base font-medium text-surface transition-opacity hover:opacity-85">{primaryLabel}</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero: the headline on the left, a live agent session on the right -->
+    <section class="mx-auto grid max-w-6xl gap-12 px-5 pb-24 pt-12 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-center lg:gap-16 lg:pb-32 lg:pt-20">
+      <div>
+        <h1 class="max-w-[13ch] text-balance text-[40px] font-semibold leading-[1.05] tracking-[-0.035em] sm:text-[56px] lg:text-[64px]">{t.title}</h1>
+        <p class="mt-6 max-w-[52ch] text-pretty text-md leading-7 text-fg-muted sm:text-lg sm:leading-8">{t.lead}</p>
+        <div class="mt-9 flex flex-wrap items-center gap-3">
+          <button type="button" onclick={onlogin} class="inline-flex h-11 items-center rounded-xl bg-accent px-5 text-md font-medium text-accent-fg transition-colors hover:bg-accent-hover">{signedIn ? t.nav.open : (lang === 'id' ? 'Masuk ke console' : 'Sign in to console')}</button>
+          <a href="#pasang" class="inline-flex h-11 items-center rounded-xl px-4 text-md font-medium text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg">{t.install}</a>
+        </div>
+      </div>
+
+      <figure class="min-w-0" aria-label={t.sessionLabel}>
+        <div class="overflow-hidden rounded-2xl border border-line bg-canvas shadow-pop">
+          <div class="flex items-center gap-2 border-b border-line px-4 py-3">
+            <Logo size={16} />
+            <span class="text-sm text-fg-subtle">{t.sessionLabel}</span>
+            <button type="button" class="ml-auto rounded-md px-2 py-0.5 text-sm text-fg-faint transition-colors hover:bg-surface-hover hover:text-fg" onclick={replay}>{t.replay}</button>
+          </div>
+          <ol class="space-y-1 p-3 font-mono text-[12.5px] leading-5 sm:p-4" aria-live="polite">
+            {#each lines.slice(0, shown) as line, index (index)}
+              <li class="ts-line grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 rounded-lg px-2 py-1.5">
+                <Check size={13} class="translate-y-0.5 text-success" />
+                <span class="min-w-0">
+                  <span class={agentColor(line.agent)}>{line.agent}</span>
+                  <span class="text-fg"> {line.tool}</span>
+                  <span class="text-fg-subtle"> {line.arg}</span>
+                  <span class="block text-fg-faint">{line.result}</span>
+                </span>
+              </li>
+            {/each}
+            {#if shown >= 5}
+              <li class="ts-line mt-2 rounded-xl border border-warning/30 bg-warning/[0.06] px-3 py-3">
+                <div class="flex flex-wrap items-baseline gap-x-2">
+                  <span class="text-accent">claude-code</span><span class="text-fg">bash</span><span class="text-fg-muted">bun test</span>
+                </div>
+                {#if decision === 'pending'}
+                  <div class="mt-3 flex flex-wrap items-center gap-2 font-sans">
+                    <span class="mr-auto text-sm text-warning">{t.waiting}</span>
+                    <button type="button" class="h-8 rounded-lg bg-button px-3 text-sm font-medium text-fg ring-1 ring-line transition-colors hover:bg-surface-active dark:ring-transparent" onclick={() => (decision = 'denied')}>{t.deny}</button>
+                    <button type="button" class="h-8 rounded-lg bg-accent px-3 text-sm font-medium text-accent-fg transition-colors hover:bg-accent-hover" onclick={() => (decision = 'allowed')}>{t.allow}</button>
+                  </div>
+                {:else if decision === 'allowed'}
+                  <p class="mt-2 flex items-center gap-2 text-success"><Check size={13} /> {t.allowed}</p>
+                {:else}
+                  <p class="mt-2 text-danger">{t.denied}</p>
+                {/if}
+              </li>
+            {/if}
+          </ol>
+        </div>
+      </figure>
+    </section>
+
+    <!-- What agents can do: read like documentation, not a card grid -->
+    <section id="fitur" class="scroll-mt-20 border-t border-line">
+      <div class="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)] lg:gap-16 lg:py-28">
+        <div class="lg:sticky lg:top-24 lg:self-start">
+          <h2 class="text-balance text-2xl font-semibold tracking-[-0.025em] sm:text-3xl">{t.featuresTitle}</h2>
+          <p class="mt-4 max-w-[42ch] text-md leading-7 text-fg-muted">{t.featuresLead}</p>
+        </div>
+        <dl class="divide-y divide-line border-y border-line">
+          {#each t.features as [name, tools, text] (name)}
+            <div class="grid gap-x-8 gap-y-2 py-6 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)]">
+              <dt>
+                <span class="block text-md font-semibold tracking-[-0.01em]">{name}</span>
+                <code class="mt-1 block font-mono text-sm text-fg-faint">{tools}</code>
+              </dt>
+              <dd class="text-base leading-6 text-fg-muted">{text}</dd>
+            </div>
+          {/each}
+        </dl>
+      </div>
+    </section>
+
+    <!-- Install: a real sequence, so the steps are numbered -->
+    <section id="pasang" class="scroll-mt-20 border-t border-line bg-canvas">
+      <div class="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-28">
+        <h2 class="text-2xl font-semibold tracking-[-0.025em] sm:text-3xl">{t.howTitle}</h2>
+        <div class="mt-8 flex items-center gap-2 overflow-hidden rounded-2xl border border-line bg-surface p-2 pl-4">
+          <span class="select-none font-mono text-sm text-fg-faint" aria-hidden="true">$</span>
+          <code class="min-w-0 flex-1 overflow-x-auto whitespace-nowrap py-2 font-mono text-sm text-fg">{INSTALL}</code>
+          <button type="button" onclick={copyInstall} class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-button px-3 text-sm font-medium text-fg ring-1 ring-line transition-colors hover:bg-surface-hover dark:ring-transparent">
+            {#if copied}<Check size={14} class="text-success" />{t.copied}{:else}<Copy size={14} />{t.copy}{/if}
+          </button>
+        </div>
+        <ol class="mt-12 grid gap-10 md:grid-cols-3">
+          {#each t.steps as [title, text], index (title)}
+            <li class="border-t border-line-strong pt-5">
+              <span class="font-mono text-sm text-fg-faint">{index + 1}</span>
+              <h3 class="mt-2 text-md font-semibold">{title}</h3>
+              <p class="mt-2 text-base leading-6 text-fg-muted">{text}</p>
+            </li>
+          {/each}
+        </ol>
+      </div>
+    </section>
+
+    <section id="keamanan" class="scroll-mt-20 border-t border-line">
+      <div class="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)] lg:gap-16 lg:py-28">
+        <h2 class="text-balance text-2xl font-semibold tracking-[-0.025em] sm:text-3xl">{t.secTitle}</h2>
+        <ul class="space-y-5">
+          {#each t.sec as line (line)}
+            <li class="flex gap-3 text-md leading-7 text-fg-muted"><Check size={17} class="mt-1.5 shrink-0 text-success" />{line}</li>
+          {/each}
+        </ul>
+      </div>
+    </section>
+
+    <section class="border-t border-line">
+      <div class="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-5 py-16 sm:px-8 md:flex-row md:items-center">
+        <p class="max-w-xl text-balance text-xl font-semibold tracking-[-0.02em]">{t.title}</p>
+        <button type="button" onclick={onlogin} class="inline-flex h-11 items-center rounded-xl bg-accent px-5 text-md font-medium text-accent-fg transition-colors hover:bg-accent-hover">{signedIn ? t.nav.open : (lang === 'id' ? 'Masuk ke console' : 'Sign in to console')}</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-line">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-sm text-fg-subtle sm:px-8">
+      <span class="flex items-center gap-2"><Logo size={18} />{t.footer}</span>
+      <a href={REPO} target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 transition-colors hover:bg-surface-hover hover:text-fg">GitHub <ExternalLink size={14} /></a>
+    </div>
+  </footer>
+</div>
+
+<style>
+  /* New session lines appear once each; nothing else on the page animates on its own. */
+  .ts-line { animation: ts-line-in 260ms ease-out both; }
+  @keyframes ts-line-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .ts-line { animation: none; } }
+</style>

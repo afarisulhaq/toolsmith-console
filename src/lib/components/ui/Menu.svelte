@@ -79,7 +79,7 @@
       role="menu"
       style={menuStyle}
       class={[
-        'fixed z-[60] max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain rounded-lg border border-line-strong bg-surface-raised p-1 shadow-lg',
+        'fixed z-[60] max-h-[calc(100dvh-1rem)] origin-top animate-pop-in overflow-y-auto overscroll-contain rounded-xl border border-line bg-pop p-1.5 shadow-pop',
         width !== 'trigger' && width,
       ]}
     >

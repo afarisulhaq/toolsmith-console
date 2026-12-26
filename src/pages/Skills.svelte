@@ -274,7 +274,7 @@
               {:else}<pre class="min-h-0 flex-1 overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-surface p-3 font-mono text-[12px] leading-5 text-fg-muted">{fileView.text}</pre>{/if}
             {:else}
               <textarea bind:value={draft} spellcheck="false" aria-label="SKILL.md" title={detail.path}
-                class="min-h-[240px] w-full flex-1 resize-none rounded-lg border border-line bg-surface px-3 py-2.5 font-mono text-[13px] leading-6 text-fg outline-none focus:border-accent/60"></textarea>
+                class="min-h-[240px] w-full flex-1 resize-none rounded-lg border border-line-field bg-field px-3 py-2.5 font-mono text-[13px] leading-6 text-fg outline-none focus:border-accent/60"></textarea>
             {/if}
           </div>
         </div>
@@ -356,7 +356,7 @@
           <Input bind:value={createForm.description} placeholder="Kapan skill ini dipakai, mis. Buat laporan mingguan dari catatan rapat." />
           <span class="block text-xs text-fg-subtle">Agent memakai deskripsi ini untuk memutuskan kapan memuat skill.</span></label>
         <label class="block space-y-1.5 text-sm"><span class="font-medium text-fg">Instruksi</span>
-          <textarea bind:value={createForm.body} rows="8" placeholder="Langkah-langkah, aturan, contoh…" class="w-full resize-y rounded-lg border border-line bg-surface px-3 py-2 font-mono text-[13px] leading-6 text-fg outline-none focus:border-accent/60"></textarea></label>
+          <textarea bind:value={createForm.body} rows="8" placeholder="Langkah-langkah, aturan, contoh…" class="w-full resize-y rounded-lg border border-line-field bg-field px-3 py-2 font-mono text-[13px] leading-6 text-fg outline-none focus:border-accent/60"></textarea></label>
       </div>
     {/if}
 

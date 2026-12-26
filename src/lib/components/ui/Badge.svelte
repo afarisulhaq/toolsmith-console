@@ -20,6 +20,6 @@
   };
 </script>
 
-<span class={['inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium leading-4', tones[tone], className]}>
+<span class={['inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium leading-4', tones[tone], className]}>
   {@render children?.()}
 </span>

@@ -573,7 +573,7 @@
                       bind:value={rule.command}
                       placeholder="systemctl"
                       spellcheck="false"
-                      class="w-full rounded-lg border border-line bg-surface px-3 py-2.5 font-mono text-sm text-fg outline-none focus:border-accent"
+                      class="w-full rounded-lg border border-line-field bg-field px-3 py-2.5 font-mono text-sm text-fg outline-none focus:border-accent/60"
                     /><span class="block text-xs leading-5 text-fg-subtle"
                       >Nama perintah sistem, tanpa path. Backend akan mencari
                       executable di direktori sistem tepercaya.</span
@@ -587,7 +587,7 @@
                         rows="3"
                         placeholder={"restart\nnginx"}
                         spellcheck="false"
-                        class="w-full resize-y rounded-lg border border-line bg-surface px-3 py-2.5 font-mono text-sm text-fg outline-none focus:border-accent"
+                        class="w-full resize-y rounded-lg border border-line-field bg-field px-3 py-2.5 font-mono text-sm text-fg outline-none focus:border-accent/60"
                       ></textarea></label
                     >
                     <p class="text-xs leading-5 text-fg-subtle">

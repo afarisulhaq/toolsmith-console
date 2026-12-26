@@ -18,11 +18,11 @@
   {disabled}
   onclick={() => onchange?.(!checked)}
   class={[
-    'relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full transition-colors disabled:opacity-50',
+    'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50',
     checked ? 'bg-accent' : 'bg-line-strong',
   ]}
 >
   <span
-    class={['inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform', checked ? 'translate-x-[16px]' : 'translate-x-[2px]']}
+    class={['inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200', checked ? 'translate-x-[18px]' : 'translate-x-[2px]']}
   ></span>
 </button>

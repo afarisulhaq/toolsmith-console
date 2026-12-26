@@ -219,6 +219,7 @@ export const accountApi = {
   changePasswordWithRecovery: (input: { challenge: string; currentPassword: string; newPassword: string }) =>
     postJson<{ changed: boolean; message: string }>('/control/v1/account/password/recovery', input),
   changePassword: (input: { currentPassword: string; newPassword: string }) => postJson<{ changed: boolean; message: string }>('/control/v1/account/password', input),
+  unlinkGoogle: () => request<{ unlinked: boolean }>('/control/v1/account/google', { method: 'DELETE' }),
 };
 
 const put = <T>(url: string, body: unknown) =>

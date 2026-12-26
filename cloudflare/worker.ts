@@ -1,5 +1,6 @@
 import { RUNTIME_REQUEST_TIMEOUT_MS } from "../server/runtime-timeout.js";
 import { projectsRouteAllowed } from "../server/projects-routes.js";
+import { afterGoogle, finishGoogle, googleConfig, GOOGLE_STATE_TTL_MS, readStateCookie, sameString, startGoogle, stateCookie, usernameFor, type GoogleMode } from "../server/google-oauth.js";
 import { isRemoteDesktopView, remoteDesktopRouteAllowed, remoteRedirectAllowed, remoteViewBase, REMOTE_REQUEST_HEADERS, REMOTE_RESPONSE_HEADERS } from "../server/remote-desktop.js";
 interface D1StatementLike {
   bind(...values: unknown[]): D1StatementLike;
@@ -11,6 +12,9 @@ interface Env {
   DB: { prepare(sql: string): D1StatementLike; batch<T = unknown>(statements: D1StatementLike[]): Promise<Array<{ meta: { changes: number }; results?: T[] }>> };
   ASSETS: { fetch(request: Request): Promise<Response> };
   TOOLSMITH_ADMIN_RECOVERY_TOKEN?: string;
+  TOOLSMITH_GOOGLE_CLIENT_ID?: string;
+  TOOLSMITH_GOOGLE_CLIENT_SECRET?: string;
+  TOOLSMITH_PUBLIC_URL?: string;
 }
 type InstanceRow = {
   id: string;
@@ -131,14 +135,23 @@ async function passwordVerify(password: string, stored: string) {
     return false;
   }
 }
-async function authenticated(req: Request, env: Env) {
+type SessionUser = { id: string; username: string; password_hash: string; email: string | null; display_name: string | null; avatar_url: string | null; role: string };
+async function currentUser(req: Request, env: Env): Promise<SessionUser | null> {
   const token = tokenFrom(req);
-  if (!token) return false;
-  return !!(await env.DB.prepare(
-    "SELECT token_hash FROM auth_sessions WHERE token_hash=? AND expires_at>?",
-  )
-    .bind(await hash(token), Date.now())
-    .first());
+  if (!token) return null;
+  return env.DB.prepare(
+    "SELECT u.id,u.username,u.password_hash,u.email,u.display_name,u.avatar_url,u.role FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?",
+  ).bind(await hash(token), Date.now()).first<SessionUser>();
+}
+async function newSession(env: Env, userId: string) {
+  const token = uuid() + uuid();
+  await env.DB.prepare("INSERT INTO auth_sessions (token_hash,user_id,expires_at) VALUES (?,?,?)").bind(await hash(token), userId, Date.now() + 2592000000).run();
+  return token;
+}
+async function publicUser(env: Env, u: SessionUser | null) {
+  if (!u) return null;
+  const linked = await env.DB.prepare("SELECT 1 AS one FROM auth_identities WHERE provider='google' AND user_id=?").bind(u.id).first();
+  return { username: u.username, displayName: u.display_name ?? u.username, email: u.email, avatarUrl: u.avatar_url, role: u.role, hasPassword: Boolean(u.password_hash), googleLinked: Boolean(linked) };
 }
 async function body(req: Request) {
   try {
@@ -232,11 +245,12 @@ function pub(r: InstanceRow) {
     updatedAt: r.updated_at,
   };
 }
-async function instance(env: Env, id: string) {
+// Every instance lookup is scoped to its owner: users never see each other's instances.
+async function instance(env: Env, id: string, ownerId: string) {
   return env.DB.prepare(
-    "SELECT id,name,base_url,credential,status,version,last_seen_at,created_at,updated_at FROM instances WHERE id=?",
+    "SELECT id,name,base_url,credential,status,version,last_seen_at,created_at,updated_at FROM instances WHERE id=? AND owner_id=?",
   )
-    .bind(id)
+    .bind(id, ownerId)
     .first<any>();
 }
 const exact: Record<string, string[]> = {
@@ -307,10 +321,11 @@ async function proxy(
   req: Request,
   env: Env,
   id: string,
+  ownerId: string,
   path: string,
   incoming: URL,
 ) {
-  const row = await instance(env, id);
+  const row = await instance(env, id, ownerId);
   if (!row) return fail("NOT_FOUND", "Instance not found", 404);
   if (
     !path.startsWith("/api/") ||
@@ -401,8 +416,8 @@ async function proxy(
     );
   }
 }
-async function websocketProxy(req: Request, env: Env, id: string, url: URL) {
-  const row = await instance(env, id);
+async function websocketProxy(req: Request, env: Env, id: string, ownerId: string, url: URL) {
+  const row = await instance(env, id, ownerId);
   if (!row) return fail("NOT_FOUND", "Instance not found", 404);
   try {
     const target = validateBase(row.base_url);
@@ -466,14 +481,13 @@ async function handle(req: Request, env: Env): Promise<Response> {
       const row = await env.DB.prepare(
         "SELECT COUNT(*) AS count FROM auth_users",
       ).first<{ count: number }>();
-      const token = tokenFrom(req);
-      const user = token ? await env.DB.prepare(
-        "SELECT u.username FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?",
-      ).bind(await hash(token), Date.now()).first<{ username: string }>() : null;
+      const user = await currentUser(req, env);
       return json({
         configured: (row?.count ?? 0) > 0,
         authenticated: !!user,
         username: user?.username ?? null,
+        user: await publicUser(env, user),
+        google: Boolean(googleConfig(env, url)),
       });
     }
     if (path === "/control/v1/auth/setup" && req.method === "POST") {
@@ -505,7 +519,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
         created = now(),
         stored = await passwordHash(password);
       const inserted = await env.DB.prepare(
-        "INSERT INTO auth_users (id,username,password_hash,created_at) SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM auth_users)",
+        "INSERT INTO auth_users (id,username,password_hash,created_at,role) SELECT ?,?,?,?,'owner' WHERE NOT EXISTS (SELECT 1 FROM auth_users)",
       )
         .bind(id, username, stored, created)
         .run();
@@ -534,7 +548,8 @@ async function handle(req: Request, env: Env): Promise<Response> {
         )
           .bind(username)
           .first<{ id: string; username: string; password_hash: string }>();
-      if (!user || !(await passwordVerify(password, user.password_hash)))
+      // Accounts created with Google have no password until one is set in Settings.
+      if (!user || !user.password_hash || !password || !(await passwordVerify(password, user.password_hash)))
         return fail(
           "INVALID_CREDENTIALS",
           "Username or password is incorrect",
@@ -575,16 +590,81 @@ async function handle(req: Request, env: Env): Promise<Response> {
       if (!challenge || challenge.length > 256) return fail("INVALID_RECOVERY_CHALLENGE", "Sesi pemulihan tidak valid atau sudah kedaluwarsa.", 401);
       if (password.length < 8 || password.length > 1024) return fail("INVALID_PASSWORD", "Password harus terdiri dari 8–1024 karakter.");
       const challengeHash = await hash(challenge), timestamp = Date.now();
-      const user = await env.DB.prepare("SELECT id FROM auth_users ORDER BY created_at LIMIT 1").first<{ id: string }>();
+      // The server recovery token resets the owner account only.
+      const user = await env.DB.prepare("SELECT id FROM auth_users ORDER BY role='owner' DESC, created_at LIMIT 1").first<{ id: string }>();
       if (!user) return fail("NOT_CONFIGURED", "Akun administrator belum dibuat.", 409);
       const newHash = await passwordHash(password);
       const results = await env.DB.batch([
         env.DB.prepare("UPDATE auth_users SET password_hash=? WHERE id=? AND EXISTS (SELECT 1 FROM auth_recovery_challenges WHERE token_hash=? AND expires_at>?)").bind(newHash, user.id, challengeHash, timestamp),
         env.DB.prepare("DELETE FROM auth_recovery_challenges WHERE token_hash=? AND expires_at>? AND EXISTS (SELECT 1 FROM auth_users WHERE id=? AND password_hash=?)").bind(challengeHash, timestamp, user.id, newHash),
-        env.DB.prepare("DELETE FROM auth_sessions WHERE EXISTS (SELECT 1 FROM auth_users WHERE id=? AND password_hash=?)").bind(user.id, newHash),
+        env.DB.prepare("DELETE FROM auth_sessions WHERE user_id=? AND EXISTS (SELECT 1 FROM auth_users WHERE id=? AND password_hash=?)").bind(user.id, user.id, newHash),
       ]);
       if (!results[0]?.meta.changes) return fail("INVALID_RECOVERY_CHALLENGE", "Sesi pemulihan tidak valid atau sudah kedaluwarsa.", 401);
       return json({ reset: true, message: "Password berhasil diubah. Silakan masuk kembali." });
+    }
+    if (path === "/control/v1/auth/google/start" && req.method === "GET") {
+      const mode: GoogleMode = url.searchParams.get("mode") === "link" ? "link" : "login";
+      const config = googleConfig(env, url);
+      if (!config) return Response.redirect(afterGoogle(url.origin, mode, "google_unavailable"), 302);
+      const linkUser = mode === "link" ? await currentUser(req, env) : null;
+      if (mode === "link" && !linkUser) return Response.redirect(afterGoogle(url.origin, "login", "session_expired"), 302);
+      const start = await startGoogle(config);
+      const timestamp = Date.now();
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM auth_oauth_states WHERE expires_at<=?").bind(timestamp),
+        env.DB.prepare("INSERT INTO auth_oauth_states (state_hash,verifier,nonce,mode,user_id,expires_at) VALUES (?,?,?,?,?,?)").bind(await hash(start.state), start.verifier, start.nonce, mode, linkUser?.id ?? null, timestamp + GOOGLE_STATE_TTL_MS),
+      ]);
+      return new Response(null, { status: 302, headers: { location: start.url, "cache-control": "no-store", "set-cookie": stateCookie(start.state, GOOGLE_STATE_TTL_MS / 1000, config.redirectUri.startsWith("https:")) } });
+    }
+    if (path === "/control/v1/auth/google/callback" && req.method === "GET") {
+      const config = googleConfig(env, url);
+      const origin = config ? new URL(config.redirectUri).origin : url.origin;
+      const secureCookie = origin.startsWith("https:");
+      const back = (mode: GoogleMode, error?: string, session?: string) => {
+        const headers = new Headers({ location: afterGoogle(origin, mode, error), "cache-control": "no-store" });
+        headers.append("set-cookie", stateCookie("", 0, secureCookie));
+        if (session) headers.append("set-cookie", COOKIE + "=" + encodeURIComponent(session) + "; Path=/control; HttpOnly; SameSite=Strict; Max-Age=2592000" + (secureCookie ? "; Secure" : ""));
+        return new Response(null, { status: 302, headers });
+      };
+      const state = url.searchParams.get("state") ?? "", cookieState = readStateCookie(req) ?? "";
+      if (!config) return back("login", "google_unavailable");
+      if (!state || !cookieState || !sameString(state, cookieState)) return back("login", "invalid_state");
+      const stateHash = await hash(state);
+      const row = await env.DB.prepare("SELECT verifier,nonce,mode,user_id FROM auth_oauth_states WHERE state_hash=? AND expires_at>?").bind(stateHash, Date.now()).first<{ verifier: string; nonce: string; mode: GoogleMode; user_id: string | null }>();
+      const consumed = await env.DB.prepare("DELETE FROM auth_oauth_states WHERE state_hash=?").bind(stateHash).run();
+      if (!row || !consumed.meta.changes) return back("login", "invalid_state");
+      const mode: GoogleMode = row.mode === "link" ? "link" : "login";
+      if (url.searchParams.get("error")) return back(mode, "cancelled");
+      const code = url.searchParams.get("code") ?? "";
+      if (!code || code.length > 2048) return back(mode, "invalid_request");
+      let profile;
+      try { profile = await finishGoogle(config, code, row.verifier, row.nonce); }
+      catch (e) { return back(mode, e instanceof Error && /^[a-z_]+$/.test(e.message) ? e.message : "google_failed"); }
+      const linked = await env.DB.prepare("SELECT user_id FROM auth_identities WHERE provider='google' AND subject=?").bind(profile.subject).first<{ user_id: string }>();
+      if (mode === "link") {
+        if (!row.user_id || !(await env.DB.prepare("SELECT 1 AS one FROM auth_users WHERE id=?").bind(row.user_id).first())) return back("login", "session_expired");
+        if (linked && linked.user_id !== row.user_id) return back("link", "google_in_use");
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO auth_identities (provider,subject,user_id,email,created_at) VALUES ('google',?,?,?,?) ON CONFLICT(provider,user_id) DO UPDATE SET subject=excluded.subject,email=excluded.email").bind(profile.subject, row.user_id, profile.email, now()),
+          env.DB.prepare("UPDATE auth_users SET email=COALESCE(email,?), display_name=COALESCE(display_name,?), avatar_url=? WHERE id=?").bind(profile.email, profile.name, profile.picture, row.user_id),
+        ]);
+        return back("link");
+      }
+      let userId = linked?.user_id ?? null;
+      if (userId) {
+        await env.DB.prepare("UPDATE auth_users SET email=?, avatar_url=COALESCE(?,avatar_url) WHERE id=?").bind(profile.email, profile.picture, userId).run();
+      } else {
+        // Open sign-up: any verified Google account gets its own account (and sees only its own instances).
+        const username = await usernameFor(profile.email, async (name) => Boolean(await env.DB.prepare("SELECT 1 AS one FROM auth_users WHERE username=?").bind(name).first()));
+        const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM auth_users").first<{ count: number }>();
+        userId = uuid();
+        const created = now();
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO auth_users (id,username,password_hash,created_at,email,display_name,avatar_url,role) VALUES (?,?,'',?,?,?,?,?)").bind(userId, username, created, profile.email, profile.name, profile.picture, (count?.count ?? 0) === 0 ? "owner" : "user"),
+          env.DB.prepare("INSERT INTO auth_identities (provider,subject,user_id,email,created_at) VALUES ('google',?,?,?,?)").bind(profile.subject, userId, profile.email, created),
+        ]);
+      }
+      return back("login", undefined, await newSession(env, userId));
     }
     if (path === "/control/v1/auth/logout" && req.method === "POST") {
       const token = tokenFrom(req);
@@ -596,17 +676,23 @@ async function handle(req: Request, env: Env): Promise<Response> {
         "set-cookie": cookie("", 0, req),
       });
     }
-    if (
-      !path.startsWith("/control/v1/auth/") &&
-      !(await authenticated(req, env))
-    )
+    const sessionUser = path.startsWith("/control/v1/auth/") ? null : await currentUser(req, env);
+    if (!path.startsWith("/control/v1/auth/") && !sessionUser)
       return fail("UNAUTHENTICATED", "Please log in to continue", 401);
+    const ownerId = sessionUser?.id ?? "";
+    if (path === "/control/v1/account/google" && req.method === "DELETE") {
+      // Keep at least one way in: unlinking needs a password on the account.
+      if (!sessionUser?.password_hash) return fail("PASSWORD_REQUIRED", "Buat password dulu sebelum memutus akun Google.", 409);
+      await env.DB.prepare("DELETE FROM auth_identities WHERE provider='google' AND user_id=?").bind(ownerId).run();
+      return json({ unlinked: true });
+    }
     if (path === "/control/v1/account/password" && req.method === "POST") {
       const token = tokenFrom(req);
       const user = token ? await env.DB.prepare("SELECT u.id,u.password_hash FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?").bind(await hash(token), Date.now()).first<{ id: string; password_hash: string }>() : null;
       if (!user) return fail("UNAUTHENTICATED", "Please log in to continue", 401);
       const b = await body(req), current = typeof b.currentPassword === "string" ? b.currentPassword : "", next = typeof b.newPassword === "string" ? b.newPassword : "";
-      if (!current || !(await passwordVerify(current, user.password_hash))) return fail("INVALID_CURRENT_PASSWORD", "Password saat ini tidak benar.", 400);
+      // An account created with Google has no password yet; it may set one without a current password.
+      if (user.password_hash && (!current || !(await passwordVerify(current, user.password_hash)))) return fail("INVALID_CURRENT_PASSWORD", "Password saat ini tidak benar.", 400);
       if (next.length < 8 || next.length > 1024) return fail("INVALID_PASSWORD", "Password baru harus terdiri dari 8–1024 karakter.");
       if (current === next) return fail("PASSWORD_UNCHANGED", "Password baru harus berbeda dari password saat ini.");
       const stored = await passwordHash(next), replacement = uuid() + uuid();
@@ -637,14 +723,14 @@ async function handle(req: Request, env: Env): Promise<Response> {
         runtime[2] === "/api/terminal/socket" &&
         req.headers.get("upgrade")?.toLowerCase() === "websocket"
       )
-        return websocketProxy(req, env, id, url);
-      return proxy(req, env, id, runtime[2], url);
+        return websocketProxy(req, env, id, ownerId, url);
+      return proxy(req, env, id, ownerId, runtime[2], url);
     }
 
     if (path === "/control/v1/instances" && req.method === "GET") {
       const { results = [] } = await env.DB.prepare(
-        "SELECT id,name,base_url,status,version,last_seen_at,created_at,updated_at FROM instances ORDER BY created_at DESC",
-      ).all<InstanceRow>();
+        "SELECT id,name,base_url,status,version,last_seen_at,created_at,updated_at FROM instances WHERE owner_id=? ORDER BY created_at DESC",
+      ).bind(ownerId).all<InstanceRow>();
       return json({ instances: results.map(pub) });
     }
     if (path === "/control/v1/instances" && req.method === "POST") {
@@ -659,11 +745,11 @@ async function handle(req: Request, env: Env): Promise<Response> {
       const { checkedAt } = await tested.json() as { checkedAt: string };
       const id = uuid();
       await env.DB.prepare(
-        "INSERT INTO instances (id,name,base_url,credential,status,last_seen_at,created_at,updated_at) VALUES (?,?,?,?,'online',?,?,?)",
+        "INSERT INTO instances (id,name,base_url,credential,status,last_seen_at,created_at,updated_at,owner_id) VALUES (?,?,?,?,'online',?,?,?,?)",
       )
-        .bind(id, name, base, credential, checkedAt, checkedAt, checkedAt)
+        .bind(id, name, base, credential, checkedAt, checkedAt, checkedAt, ownerId)
         .run();
-      return json({ instance: pub((await instance(env, id)) as InstanceRow) }, 201);
+      return json({ instance: pub((await instance(env, id, ownerId)) as InstanceRow) }, 201);
     }
     const match = path.match(
       /^\/control\/v1\/instances\/([^/]+)(?:\/(health-check))?$/,
@@ -671,7 +757,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     if (match) {
       const id = decodeURIComponent(match[1]);
       if (match[2] === "health-check" && req.method === "POST") {
-        const row = await instance(env, id);
+        const row = await instance(env, id, ownerId);
         if (!row) return fail("NOT_FOUND", "Instance not found", 404);
         const started = Date.now(),
           checkedAt = now();
@@ -717,13 +803,13 @@ async function handle(req: Request, env: Env): Promise<Response> {
         }
       }
       if (!match[2] && req.method === "GET") {
-        const row = await instance(env, id);
+        const row = await instance(env, id, ownerId);
         return row
           ? json({ instance: pub(row as InstanceRow) })
           : fail("NOT_FOUND", "Instance not found", 404);
       }
       if (!match[2] && req.method === "PATCH") {
-        const old = await instance(env, id);
+        const old = await instance(env, id, ownerId);
         if (!old) return fail("NOT_FOUND", "Instance not found", 404);
         const b = await body(req),
           name = b.name === undefined ? old.name : safeName(b.name),
@@ -739,17 +825,17 @@ async function handle(req: Request, env: Env): Promise<Response> {
                 : null,
           t = now();
         await env.DB.prepare(
-          "UPDATE instances SET name=?,base_url=?,credential=?,status='unknown',version=NULL,updated_at=? WHERE id=?",
+          "UPDATE instances SET name=?,base_url=?,credential=?,status='unknown',version=NULL,updated_at=? WHERE id=? AND owner_id=?",
         )
-          .bind(name, base, credential, t, id)
+          .bind(name, base, credential, t, id, ownerId)
           .run();
         return json({
-          instance: pub((await instance(env, id)) as InstanceRow),
+          instance: pub((await instance(env, id, ownerId)) as InstanceRow),
         });
       }
       if (!match[2] && req.method === "DELETE") {
-        const result = await env.DB.prepare("DELETE FROM instances WHERE id=?")
-          .bind(id)
+        const result = await env.DB.prepare("DELETE FROM instances WHERE id=? AND owner_id=?")
+          .bind(id, ownerId)
           .run();
         return result.meta.changes
           ? new Response(null, { status: 204 })
