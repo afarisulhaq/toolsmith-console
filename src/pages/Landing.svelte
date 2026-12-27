@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Check, Copy, ExternalLink, Moon, Sun } from '@lucide/svelte';
+  import { Check, Copy, ExternalLink, Moon, RotateCcw, Sun } from '@lucide/svelte';
   import Logo from '$lib/components/layout/Logo.svelte';
   import { OptionDropdown } from '$lib/components/ui';
   import { theme } from '$lib/stores/theme.svelte';
@@ -76,12 +76,12 @@
       install: 'Pasang Toolsmith',
       sessionLabel: 'Sesi agent di komputer Anda',
       waiting: 'menunggu persetujuan Anda',
-      allow: 'Izinkan', deny: 'Tolak', allowed: '214 test lolos', denied: 'ditolak, agent diberi tahu', replay: 'Ulangi',
+      allow: 'Izinkan', deny: 'Tolak', allowed: '214 test lolos', denied: 'ditolak, agent diberi tahu', replay: 'Putar ulang',
       featuresTitle: 'Apa saja yang bisa dilakukan agent',
       featuresLead: 'Satu kali pasang. Setiap agent yang terhubung memakai tool, izin, dan konteks proyek yang sama.',
       features: [
         ['File dan terminal', 'read, write, bash', 'Membaca dan mengubah file di workspace, menjalankan perintah, dan memantau proses yang dijalankannya.'],
-        ['Browser Anda', 'browser_click, browser_type', 'Lewat Toolsmith Extension, agent membuka tab, mengklik, mengetik, dan mengambil screenshot di Chrome.'],
+        ['Browser Anda', 'browser_click, browser_drag, browser_upload_file', 'Lewat Toolsmith Extension, agent membuka tab, mengklik, menyeret, mengetik di dalam iframe, menjawab dialog, dan mengunggah file workspace di Chrome. Upload selalu meminta izin Anda dulu.'],
         ['Login tanpa melihat password', 'browser_fill_credential', 'Akun disimpan terenkripsi. Agent memilih akun lewat namanya, extension yang mengetik, dan hanya di domain yang Anda izinkan.'],
         ['Konteks proyek bersama', 'project_context, project_handoff', 'Ringkasan, catatan serah terima, dan todo dibagikan. Agent berikutnya tahu apa yang sudah dikerjakan.'],
         ['Skill sekali pasang', 'skill_list, skill_load', 'Skill dari Claude, Codex, atau unggahan sendiri dipakai semua agent, dan bisa dimatikan per proyek.'],
@@ -101,7 +101,8 @@
         'Catatan dan ringkasan proyek otomatis menyamarkan token dan kunci rahasia.',
         'Perintah shell bukan sandbox. Perintah berjalan dengan hak akses user service, jadi atur izinnya sesuai kebutuhan.',
       ],
-      footer: 'Toolsmith, sumber terbuka.',
+      footer: 'Toolsmith, sumber terbuka dengan lisensi Apache-2.0.',
+      credits: ['Remote Desktop memakai', 'Quick Tunnel memakai', 'Keduanya proyek terpisah dengan lisensinya sendiri.'],
     },
     en: {
       nav: { features: 'Features', how: 'Install', security: 'Security', login: 'Sign in', open: 'Open console' },
@@ -110,12 +111,12 @@
       install: 'Install Toolsmith',
       sessionLabel: 'An agent session on your computer',
       waiting: 'waiting for your approval',
-      allow: 'Allow', deny: 'Deny', allowed: '214 tests passed', denied: 'denied, the agent was told', replay: 'Replay',
+      allow: 'Allow', deny: 'Deny', allowed: '214 tests passed', denied: 'denied, the agent was told', replay: 'Play again',
       featuresTitle: 'What your agents can do',
       featuresLead: 'Install it once. Every connected agent shares the same tools, permissions and project context.',
       features: [
         ['Files and terminal', 'read, write, bash', 'Read and change files in the workspace, run commands and watch the processes they start.'],
-        ['Your browser', 'browser_click, browser_type', 'With Toolsmith Extension, agents open tabs, click, type and take screenshots in Chrome.'],
+        ['Your browser', 'browser_click, browser_drag, browser_upload_file', 'With Toolsmith Extension, agents open tabs, click, drag, type inside iframes, answer dialogs and upload workspace files in Chrome. Uploads always ask you first.'],
         ['Sign in without seeing passwords', 'browser_fill_credential', 'Accounts are stored encrypted. The agent picks one by name, the extension types it, only on domains you allow.'],
         ['Shared project context', 'project_context, project_handoff', 'Summaries, handoff notes and todos are shared. The next agent knows what was already done.'],
         ['Skills, installed once', 'skill_list, skill_load', 'Skills from Claude, Codex or your own uploads work for every agent, and can be turned off per project.'],
@@ -135,7 +136,8 @@
         'Project notes and summaries redact tokens and secret keys automatically.',
         'Shell commands are not a sandbox. They run with the service user’s rights, so set permissions to match.',
       ],
-      footer: 'Toolsmith, open source.',
+      footer: 'Toolsmith, open source under Apache-2.0.',
+      credits: ['Remote Desktop uses', 'Quick Tunnel uses', 'Both are separate projects with their own licenses.'],
     },
   } as const;
   const t = $derived(copy[lang]);
@@ -169,7 +171,7 @@
           class="flex h-9 w-9 items-center justify-center rounded-lg text-fg-subtle transition-colors hover:bg-surface-hover hover:text-fg">
           <svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
         </a>
-        <button type="button" onclick={onlogin} class="ml-1 inline-flex h-9 shrink-0 items-center rounded-lg bg-fg px-3.5 text-base font-medium text-surface transition-opacity hover:opacity-85">{primaryLabel}</button>
+        <button type="button" onclick={onlogin} class="ml-1 inline-flex h-9 shrink-0 items-center rounded-lg bg-accent px-3.5 text-base font-medium text-accent-fg transition-colors hover:bg-accent-hover">{primaryLabel}</button>
       </div>
     </div>
   </header>
@@ -191,7 +193,7 @@
           <div class="flex items-center gap-2 border-b border-line px-4 py-3">
             <Logo size={16} />
             <span class="text-sm text-fg-subtle">{t.sessionLabel}</span>
-            <button type="button" class="ml-auto rounded-md px-2 py-0.5 text-sm text-fg-faint transition-colors hover:bg-surface-hover hover:text-fg" onclick={replay}>{t.replay}</button>
+            <button type="button" class="ml-auto flex h-7 w-7 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-surface-hover hover:text-fg" onclick={replay} aria-label={t.replay} title={t.replay}><RotateCcw size={14} strokeWidth={1.8} /></button>
           </div>
           <ol class="space-y-1 p-3 font-mono text-[12.5px] leading-5 sm:p-4" aria-live="polite">
             {#each lines.slice(0, shown) as line, index (index)}
@@ -295,6 +297,11 @@
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-sm text-fg-subtle sm:px-8">
       <span class="flex items-center gap-2"><Logo size={18} />{t.footer}</span>
       <a href={REPO} target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 transition-colors hover:bg-surface-hover hover:text-fg">GitHub <ExternalLink size={14} /></a>
+      <p class="w-full text-[13px] leading-5 text-fg-faint">
+        {t.credits[0]} <a class="underline-offset-2 hover:text-fg hover:underline" href="https://github.com/LewisOrton/tailremote" target="_blank" rel="noopener noreferrer">TailRemote</a> (AGPL-3.0).
+        {t.credits[1]} <a class="underline-offset-2 hover:text-fg hover:underline" href="https://github.com/cloudflare/cloudflared" target="_blank" rel="noopener noreferrer">cloudflared</a> (Apache-2.0).
+        {t.credits[2]}
+      </p>
     </div>
   </footer>
 </div>
