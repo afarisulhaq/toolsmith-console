@@ -68,7 +68,7 @@
 <div class="flex min-h-0 flex-col gap-4">
   <Panel
     title="Remote Desktop"
-    description="Layar server ini lewat TailRemote, langsung di Console."
+    description="Layar server ini lewat TailRemote, proyek terpisah berlisensi AGPL-3.0, langsung di Console."
     tag={status ? (status.running ? "Berjalan" : status.installed ? "Berhenti" : "Belum terpasang") : undefined}
     tagTone={status?.running ? "success" : status?.installed ? "warning" : "neutral"}
   >

@@ -54,3 +54,11 @@ Toolsmith MCP is the runtime server that exposes native MCP tools and authentica
     bun run build
 
 Do not run remote D1 migrations or Worker deployments during local development validation. Commit and deploy only when explicitly authorized.
+
+## Third-party programs
+
+The Remote Desktop page shows the viewer of [TailRemote](https://github.com/LewisOrton/tailremote) (AGPL-3.0), a separate program installed on the user's machine. The console reaches it through Toolsmith MCP, which proxies the viewer unchanged; TailRemote is not bundled.
+
+## License
+
+Toolsmith Console is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE).

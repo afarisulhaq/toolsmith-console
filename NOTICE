@@ -1,0 +1,9 @@
+Toolsmith Console
+Copyright 2026 Ahmad Rosyihuddin
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The Remote Desktop page shows the viewer of TailRemote
+(https://github.com/LewisOrton/tailremote, AGPL-3.0), a separate program
+installed on the user's machine. Toolsmith proxies that viewer unchanged and
+does not distribute TailRemote.
