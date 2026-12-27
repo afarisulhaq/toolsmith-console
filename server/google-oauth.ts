@@ -113,7 +113,10 @@ export async function finishGoogle(config: GoogleConfig, code: string, verifier:
       grant_type: "authorization_code",
       code_verifier: verifier,
     }),
-    redirect: "error",
+    // Cloudflare Workers only accept "follow" or "manual" here ("error" throws
+    // before the request is sent). A redirect has no 2xx status, so "manual"
+    // still refuses to follow one.
+    redirect: "manual",
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new Error("token_exchange_failed");
