@@ -5,7 +5,8 @@
 
 @font-face {
   font-family: 'Toolsmith Nerd Font';
-  src: url('/fonts/DroidSansMonoNerdFont.otf') format('opentype');
+  /* Nerd Fonts v3 (includes the nf-md icons that lsd, eza and starship use). */
+  src: url('/fonts/MesloLGSNerdFontMono-Regular.ttf') format('truetype');
   font-style: normal;
   font-weight: 400;
   font-display: swap;

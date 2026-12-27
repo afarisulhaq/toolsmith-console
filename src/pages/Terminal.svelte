@@ -20,7 +20,7 @@
   onMount(() => {
     controller.attach({
       write: (data) => viewport?.write(data),
-      restore: (data) => viewport?.restore(data),
+      restore: (data, answerQueries) => viewport?.restore(data, answerQueries),
       reset: () => viewport?.reset(),
       focus: () => viewport?.focus(),
       refit: () => viewport?.refit(),

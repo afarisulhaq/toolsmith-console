@@ -124,9 +124,11 @@
   // Replaying saved PTY output reconstructs the screen. It may contain old
   // terminal queries; responses generated while replaying must not be sent to
   // the currently running shell, or they appear as literal input on reconnect.
-  export function restore(data: string) {
+  // A session that was just created is the exception: its replay holds the
+  // shell's start-up queries (fish waits 10 s for the DA1 reply), so answer them.
+  export function restore(data: string, answerQueries = false) {
     if (!term) return;
-    suppressReplayInput = true;
+    suppressReplayInput = !answerQueries;
     term.reset();
     term.write(data, () => {
       suppressReplayInput = false;
@@ -153,7 +155,7 @@
       cursorStyle: 'bar',
       // Bundle the font so Nerd Font glyphs work even when the device has no system Nerd Font.
       fontFamily:
-        '"Toolsmith Nerd Font", "JetBrainsMono Nerd Font", "Symbols Nerd Font Mono", "FiraCode Nerd Font", "Hack Nerd Font", "MesloLGS NF", "SFMono-Regular", Menlo, Monaco, Consolas, monospace',
+        '"Toolsmith Nerd Font", "MesloLGS Nerd Font Mono", "JetBrainsMono Nerd Font", "Symbols Nerd Font Mono", "FiraCode Nerd Font", "Hack Nerd Font", "MesloLGS NF", "SFMono-Regular", Menlo, Monaco, Consolas, monospace',
       fontSize: 13,
       lineHeight: 1.25,
       scrollback: 10000,
@@ -183,6 +185,19 @@
 
     term = instance;
     fit = fitAddon;
+
+    // The Nerd Font loads lazily (font-display: swap). Measure the cells again
+    // once it is there, or wide glyphs and the column count come out wrong.
+    if (typeof document !== 'undefined' && document.fonts) {
+      void document.fonts.load('13px "Toolsmith Nerd Font"').then(() => {
+        if (term !== instance) return;
+        const family = instance.options.fontFamily;
+        instance.options.fontFamily = 'monospace';
+        instance.options.fontFamily = family;
+        instance.clearTextureAtlas();
+        refit();
+      }).catch(() => undefined);
+    }
 
     let frame = 0;
     const observer = new ResizeObserver(() => {

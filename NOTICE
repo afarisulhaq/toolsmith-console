@@ -7,3 +7,7 @@ The Remote Desktop page shows the viewer of TailRemote
 (https://github.com/LewisOrton/tailremote, AGPL-3.0), a separate program
 installed on the user's machine. Toolsmith proxies that viewer unchanged and
 does not distribute TailRemote.
+
+The terminal font is MesloLGS Nerd Font Mono from Nerd Fonts
+(https://github.com/ryanoasis/nerd-fonts), based on Meslo LG (Apache-2.0)
+with icon glyphs from the Nerd Fonts project (MIT and their own licenses).
