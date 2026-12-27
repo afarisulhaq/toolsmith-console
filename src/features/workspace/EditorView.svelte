@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Code2, FilePlus2, FolderOpen, ChevronRight, ChevronDown, RefreshCw, Save, X, Circle, File, PanelLeft, Check, AlertCircle, Home, HardDrive, Maximize2, Minimize2, Search, Command, FolderX, Terminal as TerminalIcon, Plus, GitBranch } from '@lucide/svelte';
-  import { Button, IconButton, Modal, EmptyState, ContextMenu, MenuItem } from '$lib/components/ui';
+  import { Button, IconButton, Modal, EmptyState, ContextMenu, MenuItem, TreeSkeleton, CodeSkeleton } from '$lib/components/ui';
   import { basename, displayPath, joinPath, isHidden } from '$lib/utils/workspace';
   import EditorTreeItem from './EditorTreeItem.svelte';
   import PathPicker from '$lib/components/workspace/PathPicker.svelte';
@@ -243,7 +243,7 @@
     }
   });
   onMount(() => {
-    terminalController.attach({ write: (data) => terminalViewport?.write(data), restore: (data) => terminalViewport?.restore(data), reset: () => terminalViewport?.reset(), focus: () => terminalViewport?.focus(), refit: () => terminalViewport?.refit() });
+    terminalController.attach({ write: (data) => terminalViewport?.write(data), restore: (data, answerQueries) => terminalViewport?.restore(data, answerQueries), reset: () => terminalViewport?.reset(), focus: () => terminalViewport?.focus(), refit: () => terminalViewport?.refit() });
     terminalInitPromise = terminalController.init();
     void terminalInitPromise;
     return () => terminalController.dispose();
@@ -606,7 +606,7 @@
           {#if sidebarTab === 'files'}
             <div class="min-h-0 flex-1 overflow-y-auto p-1.5">
               {#if editor.treeLoading}
-                <p class="px-2 py-3 text-xs text-fg-faint">Loading files…</p>
+                <TreeSkeleton label="Memuat file" />
               {:else if visibleItems.length === 0}
                 <p class="px-2 py-3 text-xs text-fg-faint">{filter ? 'No matching files' : 'This folder is empty'}</p>
               {:else}
@@ -624,7 +624,7 @@
           {:else}
             <div class="min-h-0 flex-1 overflow-y-auto p-1.5">
               {#if gitLoading}
-                <p class="px-2 py-3 text-xs text-fg-faint">Loading Git changes…</p>
+                <TreeSkeleton rows={5} label="Memuat perubahan Git" />
               {:else if gitError}
                 <p class="px-2 py-3 text-xs text-danger">{gitError}</p>
               {:else if gitChanges.length === 0}
@@ -690,7 +690,7 @@
           {/each}
         </div>
         {#if diffLoading}
-          <div class="p-4 text-sm text-fg-subtle">Loading diff…</div>
+          <CodeSkeleton label="Memuat diff" />
         {:else}
           <div class="min-h-0 flex-1 overflow-auto bg-surface-raised font-mono text-xs leading-5">
             {#if unifiedDiffLines.length === 0}
@@ -712,7 +712,7 @@
             <div class="flex items-center gap-2 border-b border-danger/25 bg-danger/5 px-3 py-2 text-sm text-danger" role="alert"><AlertCircle size={15} />{editor.error}</div>
           {/if}
           {#if editor.loading}
-            <div class="p-4 text-sm text-fg-subtle">Opening file…</div>
+            <CodeSkeleton label="Membuka file" />
           {:else if editor.activeTab}
             <div class="flex items-center gap-1 overflow-x-auto border-b border-line px-3 py-2 text-xs text-fg-faint">
               <HardDrive size={13} class="shrink-0" />

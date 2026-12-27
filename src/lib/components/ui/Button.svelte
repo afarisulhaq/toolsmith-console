@@ -19,7 +19,7 @@
 
   const variants: Record<Variant, string> = {
     primary: 'bg-accent text-accent-fg hover:bg-accent-hover',
-    secondary: 'border border-line bg-surface-raised text-fg-muted hover:bg-surface-hover hover:text-fg',
+    secondary: 'border border-line bg-button text-fg hover:bg-surface-hover dark:border-transparent dark:hover:bg-surface-active',
     ghost: 'text-fg-subtle hover:bg-surface-hover hover:text-fg',
     danger: 'border border-danger/30 text-danger hover:bg-danger/10',
   };
@@ -34,7 +34,7 @@
   type={href ? undefined : type}
   {href}
   class={[
-    'inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-md font-medium transition-colors disabled:pointer-events-none disabled:opacity-50',
+    'inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-lg font-medium transition-colors disabled:pointer-events-none disabled:opacity-50',
     variants[variant],
     sizes[size],
     className,

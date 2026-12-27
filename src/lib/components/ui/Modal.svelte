@@ -61,7 +61,7 @@
 {#if open}
   <div
     use:portal
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
     transition:fade={{ duration: 150 }}
     role="presentation"
     onmousedown={(event) => event.target === event.currentTarget && onclose()}
@@ -72,14 +72,14 @@
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      class={['flex max-h-[min(82vh,760px)] w-full flex-col overflow-hidden rounded-xl border border-line-strong bg-surface-raised shadow-pop outline-none', width, height]}
+      class={['flex max-h-[min(82vh,760px)] w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface-raised shadow-pop outline-none', width, height]}
       transition:fly={{ y: 12, duration: 180, easing: (t) => 1 - Math.pow(1 - t, 3) }}
     >
       {#if header}
-        <div class="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+        <div class="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
           <div class="min-w-0">
-            <h3 class="truncate text-md font-medium text-fg">{title}</h3>
-            {#if description}<p class="mt-0.5 truncate font-mono text-xs text-fg-faint">{description}</p>{/if}
+            <h3 class="truncate text-md font-semibold tracking-[-0.01em] text-fg">{title}</h3>
+            {#if description}<p class="mt-0.5 truncate text-sm text-fg-subtle">{description}</p>{/if}
           </div>
           <IconButton label="Close" size="sm" onclick={onclose}><X size={15} /></IconButton>
         </div>

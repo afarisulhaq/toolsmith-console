@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { Maximize2, Minimize2, Plus, Terminal as TerminalIcon, X } from '@lucide/svelte';
-  import { Button, EmptyState } from '$lib/components/ui';
+  import { Button, EmptyState, CodeSkeleton } from '$lib/components/ui';
   import { terminalController, TerminalViewport } from '$features/terminal';
 
   const controller = terminalController;
@@ -20,7 +20,7 @@
   onMount(() => {
     controller.attach({
       write: (data) => viewport?.write(data),
-      restore: (data) => viewport?.restore(data),
+      restore: (data, answerQueries) => viewport?.restore(data, answerQueries),
       reset: () => viewport?.reset(),
       focus: () => viewport?.focus(),
       refit: () => viewport?.refit(),
@@ -64,6 +64,9 @@
   <div class="relative min-h-0 min-w-0 flex-1 bg-surface-raised">
     <TerminalViewport bind:this={viewport} ondata={controller.sendInput} onresize={controller.sendResize} />
 
+    {#if controller.loading && !controller.active}
+      <div class="absolute inset-0 flex bg-surface-raised"><CodeSkeleton lines={12} label="Memuat sesi terminal" /></div>
+    {/if}
     {#if !controller.active && !controller.loading}
       <div class="absolute inset-0 flex items-center justify-center bg-surface-raised">
         <EmptyState

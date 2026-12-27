@@ -22,10 +22,10 @@
   aria-current={active ? 'page' : undefined}
   title={collapsed ? label : undefined}
   class={[
-    'flex w-full items-center rounded-md transition-colors',
-    nested ? 'h-7 gap-2 px-2 text-sm' : 'h-8 gap-2.5 px-2.5 text-base',
+    'flex w-full items-center rounded-lg transition-colors',
+    nested ? 'h-8 gap-2 px-2 text-sm' : 'h-9 gap-2.5 px-2.5 text-base',
     collapsed && 'md:justify-center md:px-0',
-    active ? 'bg-surface-active text-fg' : 'text-fg-subtle hover:bg-surface-hover hover:text-fg',
+    active ? 'bg-surface-active font-medium text-fg' : 'text-fg-muted hover:bg-surface-hover hover:text-fg',
   ]}
 >
   <Icon size={nested ? 14 : 16} strokeWidth={1.8} class="shrink-0" />

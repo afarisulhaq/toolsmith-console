@@ -49,7 +49,7 @@
         <div
           role="row"
           tabindex="-1"
-          class={['group grid items-center gap-3 px-4 py-1.5 transition-colors hover:bg-surface-hover', cols]}
+          class={['group grid items-center gap-3 px-4 py-1.5 transition-colors [content-visibility:auto] [contain-intrinsic-size:auto_40px] hover:bg-surface-hover', cols]}
           oncontextmenu={(event) => rows.oncontext(event, item, path)}
           onkeydown={(event) => rowShortcut(event, item, path, actions)}
         >

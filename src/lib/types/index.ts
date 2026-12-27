@@ -2,7 +2,7 @@ export type RiskLevel = 'low' | 'medium' | 'high' | 'isolated';
 
 export type ToolPermission = 'always_allow' | 'require_approval' | 'blocked' | 'custom';
 export type ToolPermissionSection = 'read_only' | 'edit_delete' | 'other';
-export type ToolCategory = 'system_diagnostics' | 'desktop_automation' | 'files_search' | 'code_development' | 'terminal_execution' | 'web_research' | 'network_tunnels' | 'agent_workflow';
+export type ToolCategory = 'system_diagnostics' | 'desktop_automation' | 'browser_automation' | 'files_search' | 'code_development' | 'terminal_execution' | 'network_tunnels' | 'agent_workflow' | 'upstream';
 export type ToolCustomRuleAction = 'allow' | 'require_approval' | 'block';
 export type ToolCustomRuleOperator = 'equals' | 'not_equals' | 'contains' | 'not_contains' | 'starts_with' | 'ends_with' | 'greater_than' | 'less_than' | 'exists' | 'not_exists' | 'in' | 'not_in';
 export interface ToolInputField { path: string; type: 'string' | 'number' | 'integer' | 'boolean' | 'array' | 'object' | 'enum' | 'unknown'; required: boolean; description?: string; enum?: string[]; }
@@ -29,6 +29,10 @@ export interface Tool {
   section: ToolPermissionSection;
   permission: ToolPermission;
   permissionOverride: ToolPermission | null;
+  /** Built-in per-tool default applied when there is no override (older servers omit it). */
+  defaultPermission?: ToolPermission | null;
+  /** Always asks for approval whatever is chosen; only Block goes further (older servers omit it). */
+  alwaysAsk?: boolean;
   sectionPermission: ToolPermission;
   customRule: ToolCustomRule;
   sectionCustomRule: ToolCustomRule;
@@ -79,6 +83,8 @@ export interface UpstreamTool {
   section: ToolPermissionSection;
   permission: ToolPermission;
   permissionOverride: ToolPermission | null;
+  /** Built-in per-tool default applied when there is no override (older servers omit it). */
+  defaultPermission?: ToolPermission | null;
   sectionPermission: ToolPermission;
   customRule: ToolCustomRule;
   sectionCustomRule: ToolCustomRule;
@@ -250,3 +256,112 @@ export interface EditorSession {
   tabs: string[];
   activePath: string | null;
 }
+
+/** Saved website account for browser automation. The password is write-only: the API never returns it. */
+export interface BrowserCredential {
+  id: string;
+  name: string;
+  label: string;
+  username: string;
+  hasPassword: true;
+  domains: string[];
+  hideUsername: boolean;
+  lastUsedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BrowserCredentialInput {
+  name?: string;
+  label?: string;
+  username?: string;
+  /** Leave empty on update to keep the stored password. */
+  password?: string;
+  domains?: string[];
+  hideUsername?: boolean;
+}
+
+export interface RemoteDesktopDisplay { name: string; detail: string; primary: boolean }
+export interface RemoteDesktopStatus {
+  installed: boolean;
+  version: string;
+  running: boolean;
+  url: string;
+  direct: { enabled: boolean; port: number | null };
+  displays: RemoteDesktopDisplay[];
+  sessions: string;
+  system: string;
+  encoder: string;
+  error?: string;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  root: string;
+  summary: string;
+  summaryUpdatedBy: string | null;
+  summaryUpdatedAt: string | null;
+  lastAgent: string | null;
+  lastActiveAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  openTodos: number;
+  notes: number;
+}
+export interface ProjectNote {
+  id: string;
+  kind: 'handoff' | 'auto';
+  agent: string;
+  summary: string;
+  done: string[];
+  next: string[];
+  files: string[];
+  pinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+export type ProjectTodoStatus = 'pending' | 'in_progress' | 'completed';
+export interface ProjectTodo {
+  id: string;
+  projectId: string;
+  title: string;
+  status: ProjectTodoStatus;
+  position: number;
+  updatedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface ProjectActivity {
+  id: string;
+  projectId: string;
+  sessionId: string | null;
+  agent: string;
+  action: string;
+  detail: string;
+  path: string | null;
+  createdAt: string;
+}
+export interface ProjectRepoDoc { file: string; content: string; truncated: boolean }
+export interface ProjectDetail {
+  project: Project;
+  repoDocs: ProjectRepoDoc[];
+  notes: ProjectNote[];
+  todos: ProjectTodo[];
+  activity: ProjectActivity[];
+}
+
+export interface Skill {
+  name: string;
+  description: string;
+  source: string;
+  hasScripts: boolean;
+  enabledByDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface SkillFile { path: string; size: number; script: boolean }
+export interface SkillDetail extends Skill { path: string; content: string; files: SkillFile[] }
+export interface DiscoveredSkill { path: string; name: string; description: string; origin: string; imported: boolean; error?: string }
+export interface ProjectSkill { name: string; description: string; hasScripts: boolean; enabled: boolean; override: boolean | null; enabledByDefault: boolean }
+export interface SkillFileContent { path: string; size: number; text?: string; binary?: boolean; truncated?: boolean }

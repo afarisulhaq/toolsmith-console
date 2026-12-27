@@ -55,6 +55,22 @@ class ToolsStore {
     }
   }
 
+  /** One request for many tools (a category); null clears their overrides. */
+  async setBulkPermission(names: string[], permission: Exclude<ToolPermission, 'custom'> | null): Promise<boolean> {
+    if (!names.length || names.some((name) => this.updating.has(name))) return false;
+    this.updating = new Set([...this.updating, ...names]);
+    this.error = '';
+    try {
+      this.items = await toolsApi.setBulkPermission(names, permission);
+      return true;
+    } catch (error) {
+      this.error = errorMessage(error, 'Unable to update tool permissions');
+      return false;
+    } finally {
+      const next = new Set(this.updating); names.forEach((name) => next.delete(name)); this.updating = next;
+    }
+  }
+
   async toggleExposure(tool: Tool) {
     if (this.updating.has(tool.name)) return;
     this.updating = new Set(this.updating).add(tool.name);

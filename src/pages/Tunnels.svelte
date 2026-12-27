@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { AlertTriangle, ArrowUpRight, Check, Copy, Globe, LoaderCircle, Plus, Square } from '@lucide/svelte';
   import { errorMessage, normalizeTunnelInfo, tunnelsApi, type CloudflaredStatus, type TunnelInfo } from '$lib/api';
-    import { Panel } from '$lib/components/ui';
+    import { Panel, ListSkeleton } from '$lib/components/ui';
 
   let port = $state('5173');
   let tunnels = $state<TunnelInfo[]>([]);
@@ -144,7 +144,7 @@
       <div class="flex flex-col gap-2 sm:flex-row">
         <div class="relative min-w-0 flex-1">
           <Globe size={15} class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-faint" />
-          <input id="tunnel-port" bind:value={port} type="number" min="1" max="65535" step="1" required placeholder="5173" class="h-9 w-full rounded-md border border-line bg-canvas pl-9 pr-3 text-sm text-fg outline-none transition-colors placeholder:text-fg-faint focus:border-accent" disabled={busy || checkingCloudflared || tunnelUnavailable} />
+          <input id="tunnel-port" bind:value={port} type="number" min="1" max="65535" step="1" required placeholder="5173" class="h-9 w-full rounded-lg border border-line-field bg-field pl-9 pr-3 text-sm text-fg outline-none transition-colors placeholder:text-fg-faint focus:border-accent/60" disabled={busy || checkingCloudflared || tunnelUnavailable} />
         </div>
         <button type="submit" class="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50" disabled={busy || checkingCloudflared || tunnelUnavailable}>
           {#if starting}<LoaderCircle size={15} class="animate-spin" /> Starting…{:else}<Plus size={15} /> Start tunnel{/if}
@@ -158,7 +158,7 @@
   <div class="grid grid-cols-1 gap-4">
     <Panel title="Active tunnels" description="Each tunnel has its own temporary URL and can be stopped independently.">
       {#if loading && tunnels.length === 0}
-        <div class="space-y-3 p-4" aria-busy="true"><div class="h-4 w-32 animate-pulse rounded bg-surface-active"></div><div class="h-8 w-full animate-pulse rounded bg-surface-active"></div></div>
+        <ListSkeleton variant="cards" rows={2} actions={1} label="Memuat tunnel" />
       {:else if activeTunnels.length === 0}
         <div class="flex flex-col items-center px-5 py-10 text-center">
           <div class="flex size-10 items-center justify-center rounded-full bg-surface text-fg-faint"><Globe size={19} /></div>

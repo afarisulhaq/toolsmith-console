@@ -8,7 +8,7 @@ export type SocketState = 'connecting' | 'connected' | 'closed';
 /** The imperative surface of TerminalViewport that the controller needs. */
 export interface TerminalViewHandle {
   write(data: string): void;
-  restore(data: string): void;
+  restore(data: string, answerQueries?: boolean): void;
   reset(): void;
   focus(): void;
   refit(): void;
@@ -52,6 +52,8 @@ export class TerminalController {
   private heartbeatTimer: number | undefined;
   private reconnectAttempts = 0;
   private lastPongAt = 0;
+  /** Sessions created here whose first snapshot still holds the shell's start-up queries. */
+  private readonly fresh = new Set<string>();
 
   constructor(options: TerminalControllerOptions = {}) {
     this.scope = options.scope ?? 'general';
@@ -144,6 +146,7 @@ export class TerminalController {
       this.terminals = [terminal, ...this.terminals];
       this.activeId = terminal.id;
       writeString(this.storageKey, terminal.id);
+      this.fresh.add(terminal.id);
       this.connect(terminal.id);
     } catch (error) {
       this.error = errorMessage(error, 'Unable to create terminal');
@@ -257,7 +260,7 @@ export class TerminalController {
             const info = payload.terminal;
             this.terminals = this.terminals.map((item) => (item.id === id ? info : item));
           }
-          this.view?.restore(payload.output ?? '');
+          this.view?.restore(payload.output ?? '', this.fresh.delete(id));
           settle();
           break;
         case 'output':

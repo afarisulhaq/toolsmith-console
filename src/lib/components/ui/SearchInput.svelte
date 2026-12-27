@@ -13,7 +13,7 @@
 
 <label
   class={[
-    'flex h-8 items-center gap-2 rounded-md border border-line bg-surface px-2.5 transition-colors focus-within:border-accent/60 focus-within:ring-1 focus-within:ring-accent/40 hover:border-line-strong',
+    'flex h-8 items-center gap-2 rounded-lg border border-line-field bg-field px-2.5 transition-colors focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/20 hover:border-line-strong',
     className,
   ]}
 >

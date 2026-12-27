@@ -14,13 +14,15 @@ export default {
       mono: ['ui-monospace', '"SF Mono"', '"JetBrains Mono"', 'Menlo', 'Consolas', 'monospace'],
     },
     fontSize: {
-      xs: ['11px', '16px'],
-      sm: ['12px', '18px'],
-      base: ['13px', '20px'],
-      md: ['14px', '20px'],
+      xs: ['11.5px', '16px'],
+      sm: ['12.5px', '18px'],
+      base: ['13.5px', '20px'],
+      md: ['14.5px', '22px'],
       lg: ['16px', '24px'],
       xl: ['20px', '28px'],
-      '2xl': ['24px', '32px'],
+      '2xl': ['26px', '34px'],
+      '3xl': ['34px', '42px'],
+      '4xl': ['44px', '52px'],
     },
     extend: {
       colors: {
@@ -34,7 +36,11 @@ export default {
         line: {
           DEFAULT: token('line'),
           strong: token('line-strong'),
+          field: token('field-line'),
         },
+        field: token('field'),
+        pop: token('pop'),
+        button: token('button'),
         fg: {
           DEFAULT: token('fg'),
           muted: token('fg-muted'),

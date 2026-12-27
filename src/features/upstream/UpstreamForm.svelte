@@ -75,9 +75,9 @@
   /** ID yang akan dibuat backend dari nama (tambah baru). */
   const autoId = $derived(slugify(name));
   const inputClass =
-    'w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-fg outline-none focus:border-accent';
+    'w-full rounded-lg border border-line-field bg-field px-3 py-2.5 text-sm text-fg outline-none focus:border-accent';
   const areaClass =
-    'w-full resize-y rounded-lg border border-line bg-surface px-3 py-2.5 font-mono text-sm text-fg outline-none focus:border-accent';
+    'w-full resize-y rounded-lg border border-line-field bg-field px-3 py-2.5 font-mono text-sm text-fg outline-none focus:border-accent';
 
   /** Tanda tangan isi form; test dianggap berlaku hanya selama form tidak berubah. */
   const signature = $derived(

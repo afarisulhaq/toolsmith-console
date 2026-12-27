@@ -1,4 +1,17 @@
 import type {
+  BrowserCredential,
+  BrowserCredentialInput,
+  RemoteDesktopStatus,
+  Project,
+  ProjectDetail,
+  ProjectNote,
+  ProjectTodo,
+  ProjectTodoStatus,
+  Skill,
+  SkillDetail,
+  DiscoveredSkill,
+  ProjectSkill,
+  SkillFileContent,
   Approval,
   EditorSession,
   FavoriteEntry,
@@ -93,6 +106,11 @@ export const toolsApi = {
     (await request<{ tool: Tool }>(`/api/tools/${enc(name)}`, {
       method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ permission, ...(customRule ? { customRule } : {}) }),
     })).tool,
+  /** Change many tools at once (e.g. a whole category); null restores their defaults. */
+  setBulkPermission: async (names: string[], permission: Exclude<Tool['permission'], 'custom'> | null) =>
+    (await request<{ tools: Tool[] }>('/api/tools/bulk', {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ names, permission }),
+    })).tools,
   setSectionPermission: async (section: Tool['section'], permission: Tool['permission'], customRule?: ToolCustomRule) =>
     request<{ tools: Tool[]; sectionPermissions: Record<Tool['section'], Tool['permission']>; sectionCustomRules: Record<Tool['section'], ToolCustomRule> }>(`/api/tools/sections/${section}/permission`, {
       method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ permission, ...(customRule ? { customRule } : {}) }),
@@ -142,8 +160,19 @@ export const approvalsApi = {
   clear: () => postJson('/api/approvals/clear'),
 };
 
+export interface ToolCallLogPage { logs: ToolCallLog[]; total: number; page: number; pageSize: number; pages: number }
 export const logsApi = {
   list: async (limit = 200) => (await request<{ logs: ToolCallLog[] }>(`/api/logs?limit=${limit}`)).logs ?? [],
+  /** One page of tool calls with the total. Older runtimes without paging return the newest calls only. */
+  page: async (input: { page: number; pageSize: number; status?: string; query?: string }): Promise<ToolCallLogPage> => {
+    const params = new URLSearchParams({ page: String(input.page), pageSize: String(input.pageSize), limit: String(input.pageSize) });
+    if (input.status && input.status !== 'all') params.set('status', input.status);
+    if (input.query) params.set('q', input.query);
+    const result = await request<Partial<ToolCallLogPage> & { logs?: ToolCallLog[] }>('/api/logs?' + params);
+    const logs = result.logs ?? [];
+    if (typeof result.total === 'number') return { logs, total: result.total, page: result.page ?? input.page, pageSize: result.pageSize ?? input.pageSize, pages: result.pages ?? 1 };
+    return { logs, total: logs.length, page: 1, pageSize: input.pageSize, pages: 1 };
+  },
 };
 
 export type TerminalScope = 'general' | 'project';
@@ -201,6 +230,7 @@ export const accountApi = {
   changePasswordWithRecovery: (input: { challenge: string; currentPassword: string; newPassword: string }) =>
     postJson<{ changed: boolean; message: string }>('/control/v1/account/password/recovery', input),
   changePassword: (input: { currentPassword: string; newPassword: string }) => postJson<{ changed: boolean; message: string }>('/control/v1/account/password', input),
+  unlinkGoogle: () => request<{ unlinked: boolean }>('/control/v1/account/google', { method: 'DELETE' }),
 };
 
 const put = <T>(url: string, body: unknown) =>
@@ -222,4 +252,56 @@ export const workspaceStateApi = {
     (await request<{ session: EditorSession | null }>(`/api/workspace/editor-session?root=${enc(root)}`)).session,
   saveEditorSession: (root: string, tabs: string[], activePath: string | null) =>
     put<{ session: EditorSession | null }>('/api/workspace/editor-session', { root, tabs, activePath }),
+};
+
+export const credentialsApi = {
+  list: () => request<{ credentials: BrowserCredential[]; encryptionConfigured: boolean }>('/api/credentials'),
+  create: async (input: BrowserCredentialInput) =>
+    (await request<{ credential: BrowserCredential }>('/api/credentials', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
+    })).credential,
+  update: async (id: string, input: BrowserCredentialInput) =>
+    (await request<{ credential: BrowserCredential }>('/api/credentials/' + enc(id), {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
+    })).credential,
+  remove: (id: string) => request<{ deleted: boolean }>('/api/credentials/' + enc(id), { method: 'DELETE' }),
+};
+
+export const remoteDesktopApi = {
+  status: async () => (await request<{ remoteDesktop: RemoteDesktopStatus }>('/api/remote-desktop')).remoteDesktop,
+  start: async () => (await request<{ remoteDesktop: RemoteDesktopStatus }>('/api/remote-desktop/start', { method: 'POST' })).remoteDesktop,
+  stop: async () => (await request<{ remoteDesktop: RemoteDesktopStatus }>('/api/remote-desktop/stop', { method: 'POST' })).remoteDesktop,
+  /** The proxied TailRemote viewer on the console's own origin. */
+  viewUrl: () => runtimeUrl('/api/remote-desktop/view/'),
+};
+
+const jsonInit = (method: string, data: unknown): RequestInit => ({ method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+
+export const projectsApi = {
+  list: async () => (await request<{ projects: Project[] }>('/api/projects')).projects,
+  create: async (root: string, name?: string) => (await request<{ project: Project }>('/api/projects', jsonInit('POST', { root, ...(name ? { name } : {}) }))).project,
+  get: (id: string) => request<ProjectDetail>('/api/projects/' + enc(id)),
+  update: async (id: string, patch: { name?: string; summary?: string }) => (await request<{ project: Project }>('/api/projects/' + enc(id), jsonInit('PATCH', patch))).project,
+  remove: (id: string) => request<void>('/api/projects/' + enc(id), { method: 'DELETE' }),
+  saveToAgentsMd: (id: string) => request<{ file: string; created: boolean }>('/api/projects/' + enc(id) + '/agents-md', { method: 'POST' }),
+  addNote: async (id: string, note: { summary: string; next?: string[]; done?: string[] }) => (await request<{ note: ProjectNote }>('/api/projects/' + enc(id) + '/notes', jsonInit('POST', note))).note,
+  updateNote: async (id: string, noteId: string, patch: { summary?: string; pinned?: boolean }) => (await request<{ note: ProjectNote }>('/api/projects/' + enc(id) + '/notes/' + enc(noteId), jsonInit('PATCH', patch))).note,
+  removeNote: (id: string, noteId: string) => request<void>('/api/projects/' + enc(id) + '/notes/' + enc(noteId), { method: 'DELETE' }),
+  addTodo: async (id: string, title: string) => (await request<{ todo: ProjectTodo }>('/api/projects/' + enc(id) + '/todos', jsonInit('POST', { title }))).todo,
+  updateTodo: async (id: string, todoId: string, patch: { title?: string; status?: ProjectTodoStatus }) => (await request<{ todo: ProjectTodo }>('/api/projects/' + enc(id) + '/todos/' + enc(todoId), jsonInit('PATCH', patch))).todo,
+  removeTodo: (id: string, todoId: string) => request<void>('/api/projects/' + enc(id) + '/todos/' + enc(todoId), { method: 'DELETE' }),
+};
+
+export const skillsApi = {
+  list: async () => (await request<{ skills: Skill[]; root: string }>('/api/skills')),
+  get: async (name: string) => (await request<{ skill: SkillDetail }>('/api/skills/' + enc(name))).skill,
+  create: async (input: { name: string; description: string; body: string }) => (await request<{ skill: Skill }>('/api/skills', jsonInit('POST', input))).skill,
+  update: async (name: string, patch: { content?: string; enabledByDefault?: boolean }) => (await request<{ skill: SkillDetail }>('/api/skills/' + enc(name), jsonInit('PATCH', patch))).skill,
+  remove: (name: string) => request<void>('/api/skills/' + enc(name), { method: 'DELETE' }),
+  file: async (name: string, path: string) => (await request<{ file: SkillFileContent }>('/api/skills/' + enc(name) + '/file?path=' + enc(path))).file,
+  discover: async (roots: string[] = []) => (await request<{ skills: DiscoveredSkill[] }>('/api/skills/discover' + (roots.length ? '?' + roots.map((r) => 'root=' + enc(r)).join('&') : ''))).skills,
+  importFolders: async (paths: string[], overwrite = false) => (await request<{ results: { path: string; ok: boolean; skill?: string; error?: string }[] }>('/api/skills/import', jsonInit('POST', { paths, overwrite }))).results,
+  upload: async (filename: string, data: string, overwrite = false) => (await request<{ skill: Skill }>('/api/skills/upload', jsonInit('POST', { filename, data, overwrite }))).skill,
+  forProject: async (projectId: string) => (await request<{ skills: ProjectSkill[] }>('/api/projects/' + enc(projectId) + '/skills')).skills,
+  setForProject: async (projectId: string, name: string, enabled: boolean | null) => (await request<{ skill: ProjectSkill }>('/api/projects/' + enc(projectId) + '/skills/' + enc(name), jsonInit('PUT', { enabled }))).skill,
 };

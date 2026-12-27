@@ -53,6 +53,11 @@ export const toolCategories: {
     description: "Kontrol aplikasi, jendela, mouse, keyboard, dan screenshot.",
   },
   {
+    id: "browser_automation",
+    label: "Browser Automation",
+    description: "Mengendalikan browser lewat Toolsmith Extension: tab, klik, hover, drag, ketik, iframe, dialog, unggah dan unduh file, serta screenshot.",
+  },
+  {
     id: "files_search",
     label: "Files & Search",
     description: "Membaca file serta mencari file dan konten.",
@@ -68,11 +73,6 @@ export const toolCategories: {
     description: "Menjalankan perintah dan evaluasi kode.",
   },
   {
-    id: "web_research",
-    label: "Web & Research",
-    description: "Pencarian informasi di web.",
-  },
-  {
     id: "network_tunnels",
     label: "Network & Tunnels",
     description: "Status dan pengelolaan Cloudflare Tunnel.",
@@ -83,3 +83,10 @@ export const toolCategories: {
     description: "Task, todo, konteks, dan pengelolaan kemampuan agent.",
   },
 ];
+
+/** Pseudo-category for tools whose category this Console does not know yet. */
+export const otherToolCategory = {
+  id: "other_tools",
+  label: "Lainnya",
+  description: "Tool dari server yang belum dikenali kategorinya oleh Console.",
+} as const;

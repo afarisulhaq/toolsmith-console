@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { TreeSkeleton } from '$lib/components/ui';
   import { ChevronRight } from '@lucide/svelte';
   import type { WorkspaceItem } from '$lib/types';
   import { errorMessage, workspaceApi } from '$lib/api';
@@ -76,7 +77,7 @@
 
 {#if item.type === 'directory' && expanded}
   {#if loading}
-    <p class="py-1 text-xs text-fg-faint" style={'padding-left: ' + (28 + depth * 14) + 'px'}>Loading…</p>
+    <TreeSkeleton rows={3} indent={28 + depth * 14} label="Memuat folder" />
   {:else if loadError}
     <button class="w-full py-1 text-left text-xs text-danger" style={'padding-left: ' + (28 + depth * 14) + 'px'} onclick={() => { children = []; loadError = ''; void activate(); }}>{loadError}</button>
   {:else if visibleChildren.length === 0}

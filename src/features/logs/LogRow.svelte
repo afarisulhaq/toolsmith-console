@@ -16,7 +16,8 @@
   const tone = $derived<BadgeTone>(log.status === 'success' ? 'success' : log.status === 'error' ? 'danger' : log.status === 'running' || log.status === 'waiting_approval' ? 'warning' : 'neutral');
 </script>
 
-<div class="transition-colors hover:bg-surface-hover/60">
+<!-- content-visibility skips layout and paint for rows far off screen. -->
+<div class="transition-colors hover:bg-surface-hover/60 [content-visibility:auto] [contain-intrinsic-size:auto_44px]">
   <button
     type="button"
     class="grid w-full grid-cols-[72px_1fr_auto] items-center gap-3 px-4 py-2.5 text-left sm:grid-cols-[90px_1fr_80px_72px]"

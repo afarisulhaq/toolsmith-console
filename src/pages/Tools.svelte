@@ -1,13 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { ChevronDown, Folder, Wrench } from "@lucide/svelte";
-  import {
-    EmptyState,
-    Modal,
-    OptionDropdown,
-    Panel,
-    SearchInput,
-  } from "$lib/components/ui";
+  import { ConfirmDialog, EmptyState, Modal, OptionDropdown, Panel, SearchInput, ListSkeleton } from '$lib/components/ui';
   import MarkdownContent from "$lib/components/MarkdownContent.svelte";
   import { tools } from "$lib/stores/tools.svelte";
   import type {
@@ -25,9 +19,9 @@
   import type { ToolInputField } from "$lib/types";
   import RiskBadge from "$lib/components/domain/RiskBadge.svelte";
   import {
-    permissionOptions,
     riskOptions,
-    toolCategories as categories,
+    toolCategories,
+    otherToolCategory,
     toolPermissionSections as sections,
   } from "$lib/data/tools";
   import { rootCommandsApi, type RootCommandConfig } from "$lib/api";
@@ -68,6 +62,13 @@
       );
     return "Aturan kustom";
   });
+  // Known categories plus a catch-all, so a tool the server adds in a
+  // category this Console does not know yet still shows up.
+  const knownCategoryIds = new Set<string>([
+    ...toolCategories.map((category) => category.id),
+    "upstream", // listed on the Upstream MCP page
+  ]);
+  const categories = [...toolCategories, otherToolCategory];
   let expandedCategories = $state<string[]>(
     categories.map((category) => category.id),
   );
@@ -148,27 +149,43 @@
             .includes(query)),
     );
   });
+  // ---- Change a whole category at once -------------------------------
+  type BulkChoice = "always_allow" | "require_approval" | "blocked" | "default" | "mixed";
+  const bulkOptions: { value: BulkChoice; label: string; description: string }[] = [
+    { value: "always_allow", label: "Semua diizinkan", description: "Semua tool di kategori ini jalan tanpa bertanya." },
+    { value: "require_approval", label: "Semua perlu persetujuan", description: "Setiap pemanggilan menunggu persetujuanmu." },
+    { value: "blocked", label: "Semua diblokir", description: "Tool di kategori ini tidak bisa dipakai." },
+    { value: "default", label: "Ikuti bawaan", description: "Hapus pengaturan khusus; tiap tool kembali ke izin bawaannya." },
+  ];
+  const mixedOption = { value: "mixed" as BulkChoice, label: "Campuran", description: "Tool di kategori ini punya izin berbeda-beda." };
+  const allInCategory = (category: string) =>
+    category === otherToolCategory.id
+      ? tools.items.filter((tool) => !knownCategoryIds.has(tool.category))
+      : tools.items.filter((tool) => tool.category === category);
+  function categoryChoice(items: Tool[]): BulkChoice {
+    if (items.every((tool) => tool.permissionOverride === null)) return "default";
+    const first = items[0]?.permissionOverride;
+    return first && first !== "custom" && items.every((tool) => tool.permissionOverride === first) ? first : "mixed";
+  }
+  let bulkTarget = $state<{ label: string; names: string[]; choice: BulkChoice } | null>(null);
+  const bulkLabel = (choice: BulkChoice) => bulkOptions.find((option) => option.value === choice)?.label.toLowerCase() ?? "";
+  async function applyBulk() {
+    const target = bulkTarget;
+    bulkTarget = null;
+    if (!target || target.choice === "mixed") return;
+    await tools.setBulkPermission(target.names, target.choice === "default" ? null : target.choice);
+  }
+
   const categoryTools = (category: string) =>
-    filtered.filter((tool) => tool.category === category);
-  const sectionPermission = (section: ToolPermissionSection) =>
-    tools.items.find((tool) => tool.section === section)?.sectionPermission ??
-    (section === "read_only" ? "always_allow" : "require_approval");
+    category === otherToolCategory.id
+      ? filtered.filter((tool) => !knownCategoryIds.has(tool.category))
+      : filtered.filter((tool) => tool.category === category);
   function handleToolPermission(tool: Tool, permission: ToolPermission | null) {
     if (permission === "custom") {
       customRuleTarget = { kind: "tool", tool };
       return;
     }
     void tools.setPermission(tool, permission);
-  }
-  function handleSectionPermission(
-    section: ToolPermissionSection,
-    permission: ToolPermission,
-  ) {
-    if (permission === "custom") {
-      customRuleTarget = { kind: "section", section };
-      return;
-    }
-    void tools.setSectionPermission(section, permission);
   }
   async function saveCustomRule(rule: ToolCustomRule): Promise<boolean> {
     const target = customRuleTarget;
@@ -252,64 +269,10 @@
       </p>{/if}
     {#if filtered.length}
       <div class="space-y-4 px-3 pb-3 sm:px-4 sm:pb-4">
-        <section
-          class="rounded-lg border border-line/70 bg-surface-raised p-3 sm:p-4"
-        >
-          <div class="mb-3">
-            <h3 class="text-sm font-medium text-fg">Kebijakan izin default</h3>
-            <p class="mt-0.5 text-xs text-fg-subtle">
-              Kebijakan ini tetap mengikuti kelompok risiko, bukan kategori
-              fungsional di bawah.
-            </p>
-          </div>
-          <div class="grid gap-3 md:grid-cols-3">
-            {#each sections as section (section.id)}
-              {@const policyItems = tools.items.filter(
-                (tool) => tool.section === section.id,
-              )}
-              <div class="min-w-0 rounded-md border border-line/70 p-3">
-                <p class="text-sm font-medium text-fg">{section.label}</p>
-                <p class="mt-1 min-h-8 text-xs leading-4 text-fg-subtle">
-                  {section.description}
-                </p>
-                <div class="mt-3 flex flex-wrap items-center gap-2">
-                  <OptionDropdown
-                    label={"Kebijakan izin " + section.label}
-                    class="w-full text-xs"
-                    width="trigger"
-                    placement="auto"
-                    value={sectionPermission(section.id)}
-                    disabled={policyItems.some((tool) =>
-                      tools.updating.has(tool.name),
-                    )}
-                    options={permissionOptions}
-                    onchange={(value) =>
-                      handleSectionPermission(
-                        section.id,
-                        value as ToolPermission,
-                      )}
-                  />
-                  {#if sectionPermission(section.id) === "custom"}
-                    <button
-                      type="button"
-                      class="min-h-8 rounded-md border border-line px-2 text-xs text-fg-subtle hover:bg-surface-hover hover:text-fg"
-                      disabled={policyItems.some((tool) =>
-                        tools.updating.has(tool.name),
-                      )}
-                      onclick={() =>
-                        (customRuleTarget = {
-                          kind: "section",
-                          section: section.id,
-                        })}>Aturan</button
-                    >
-                  {/if}
-                </div>
-              </div>
-            {/each}
-          </div>
-        </section>
         {#each categories as category (category.id)}
           {@const items = categoryTools(category.id)}
+          {@const everyTool = allInCategory(category.id)}
+          {@const choice = categoryChoice(everyTool)}
           {#if items.length}
             <section
               class="w-full overflow-hidden rounded-lg border border-line/70 bg-surface-raised transition-colors"
@@ -355,6 +318,18 @@
                     >
                   </span>
                 </button>
+                <OptionDropdown
+                  label={"Izin semua tool " + category.label}
+                  class="h-7 shrink-0 rounded-md border-line/70 bg-surface-raised text-xs"
+                  width="w-64"
+                  placement="auto"
+                  value={choice}
+                  disabled={everyTool.some((tool) => tools.updating.has(tool.name))}
+                  options={choice === "mixed" ? [mixedOption, ...bulkOptions] : bulkOptions}
+                  onchange={(value) => {
+                    if (value !== "mixed") bulkTarget = { label: category.label, names: everyTool.map((tool) => tool.name), choice: value };
+                  }}
+                />
                 <button
                   type="button"
                   class="rounded-md p-1 text-fg-faint transition-colors hover:bg-surface-hover hover:text-fg"
@@ -514,14 +489,18 @@
               dipenuhi meskipun permission tool diatur ke Selalu Izinkan.
             </p>
           </div>
-          {#if rootLoading}<p class="text-sm text-fg-subtle">
-              Memuat konfigurasi instance…
-            </p>{/if}
+          {#if rootLoading}<ListSkeleton
+              class="rounded-lg border border-line"
+              rows={2}
+              leading={false}
+              actions={1}
+              label="Memuat konfigurasi instance"
+            />{/if}
           {#if rootConfig && !rootConfig.encryptionConfigured}<p
               class="text-sm text-warning"
               role="status"
             >
-              Atur <code>TOOLSMITH_SUDO_ENCRYPTION_KEY</code> di environment instance Toolsmith
+              Atur <code>security.encryption_key</code> di config instance Toolsmith
               (minimal 32 karakter), lalu restart instance agar password dapat disimpan
               terenkripsi.
             </p>{/if}
@@ -594,7 +573,7 @@
                       bind:value={rule.command}
                       placeholder="systemctl"
                       spellcheck="false"
-                      class="w-full rounded-lg border border-line bg-surface px-3 py-2.5 font-mono text-sm text-fg outline-none focus:border-accent"
+                      class="w-full rounded-lg border border-line-field bg-field px-3 py-2.5 font-mono text-sm text-fg outline-none focus:border-accent/60"
                     /><span class="block text-xs leading-5 text-fg-subtle"
                       >Nama perintah sistem, tanpa path. Backend akan mencari
                       executable di direktori sistem tepercaya.</span
@@ -608,7 +587,7 @@
                         rows="3"
                         placeholder={"restart\nnginx"}
                         spellcheck="false"
-                        class="w-full resize-y rounded-lg border border-line bg-surface px-3 py-2.5 font-mono text-sm text-fg outline-none focus:border-accent"
+                        class="w-full resize-y rounded-lg border border-line-field bg-field px-3 py-2.5 font-mono text-sm text-fg outline-none focus:border-accent/60"
                       ></textarea></label
                     >
                     <p class="text-xs leading-5 text-fg-subtle">
@@ -676,4 +655,16 @@
     customRuleTarget = null;
   }}
   onsave={saveCustomRule}
+/>
+
+<ConfirmDialog
+  open={bulkTarget !== null}
+  title={bulkTarget ? "Ubah izin " + bulkTarget.label + "?" : ""}
+  description={bulkTarget
+    ? bulkTarget.names.length + " tool di kategori ini akan " + (bulkTarget.choice === "default" ? "kembali ke izin bawaannya" : "diubah menjadi " + bulkLabel(bulkTarget.choice)) + ". Pengaturan khusus tiap tool di kategori ini diganti."
+    : ""}
+  confirmLabel="Ubah semua"
+  destructive={bulkTarget?.choice === "blocked"}
+  onconfirm={() => void applyBulk()}
+  oncancel={() => (bulkTarget = null)}
 />
